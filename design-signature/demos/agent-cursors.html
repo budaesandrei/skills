@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ines Calder: AI agents that do the work</title>
+<script>
+  // Hide unbuilt parts before first paint; reduced motion and no-JS get the finished page.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('pending');
+</script>
+<style>
+  :root {
+    --paper:#f4f3ef; --paper2:#ebe9e2; --card:#fbfaf7; --ink:#141413; --ink2:#3d3c37; --muted:#77746c; --line:#dad7cd;
+    --acc:#ff5b1f; --ok:#16a34a; --term:#141413;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--paper); }
+  body { position:relative; margin:0; font:16px/1.55 var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased;
+    background:var(--paper) radial-gradient(circle, #d6d3c9 1px, transparent 1.3px) 0 0 / 24px 24px; }
+  a { color:inherit; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:3px; border-radius:4px; }
+  .wrap { max-width:1140px; margin:0 auto; padding:0 32px; }
+  .mono { font-family:var(--mono); }
+
+  .demo-tag { position:relative; z-index:2; margin:0; padding:7px 16px; font:12px/1.4 var(--mono); color:#b9b6ad; background:var(--ink); text-align:center; }
+  .demo-tag b { color:#f4f3ef; font-weight:600; }
+
+  /* unbuilt parts keep their space so every selection lands where its element will be */
+  .pending [data-b]:not(.built) { visibility:hidden; }
+
+  /* nav */
+  header.nav { display:flex; align-items:center; gap:28px; height:72px; }
+  .logo { display:flex; align-items:center; gap:10px; font:600 16px/1 var(--mono); letter-spacing:-.02em; text-decoration:none; }
+  .logo i { width:24px; height:24px; border-radius:6px; background:var(--ink); display:grid; place-items:center; font-style:normal; color:var(--paper); font-size:13px; }
+  .nav ul { display:flex; gap:24px; list-style:none; margin:0 0 0 12px; padding:0; font-size:14.5px; color:var(--ink2); }
+  .nav ul a { text-decoration:none; } .nav ul a:hover { text-decoration:underline; text-underline-offset:4px; }
+  .nav .right { margin-left:auto; }
+  .btn { display:inline-flex; align-items:center; gap:8px; font:500 14.5px/1 var(--sans); padding:12px 16px; border-radius:8px; border:1px solid var(--ink); background:var(--ink); color:var(--paper); text-decoration:none; cursor:pointer; }
+  .btn:hover { background:#000; }
+  .btn.ghost { background:var(--card); color:var(--ink); border-color:var(--line); } .btn.ghost:hover { background:#fff; }
+
+  /* hero */
+  .hero { display:grid; grid-template-columns:1.08fr .92fr; gap:48px; align-items:center; padding:52px 0 40px; }
+  .eyebrow { display:inline-flex; align-items:center; gap:10px; font:12.5px/1 var(--mono); color:var(--ink2); border:1px solid var(--line); border-radius:999px; padding:7px 12px 7px 8px; background:var(--card); }
+  .eyebrow i { font-style:normal; background:var(--ok); width:8px; height:8px; border-radius:50%; margin-left:4px; }
+  h1 { font-size:clamp(38px,5.3vw,68px); line-height:1.01; letter-spacing:-.04em; font-weight:700; margin:22px 0 20px; }
+  h1 em { font-style:normal; font-family:var(--mono); font-weight:500; letter-spacing:-.07em; color:var(--acc); }
+  .lede { font-size:18.5px; color:var(--ink2); max-width:32em; margin:0 0 28px; }
+  .cta { display:inline-flex; flex-wrap:wrap; gap:12px; }
+  .stats { display:grid; grid-template-columns:repeat(3, auto); justify-content:start; gap:0 36px; margin:36px 0 0; }
+  .stats div { border-left:2px solid var(--ink); padding-left:12px; }
+  .stats dt { font-size:28px; font-weight:700; letter-spacing:-.03em; line-height:1.1; }
+  .stats dd { margin:2px 0 0; font:12px/1.3 var(--mono); color:var(--muted); }
+
+  .art { position:relative; }
+  .graph { display:block; width:100%; height:auto; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  .trace { position:relative; margin:-64px 0 0 -28px; width:calc(100% + 8px); background:var(--term); color:#d8d5cc; border-radius:12px; padding:14px 16px; font:12.5px/1.75 var(--mono); white-space:pre; overflow:hidden; box-shadow:0 22px 50px -24px rgba(20,20,19,.6); }
+  .trace .d { color:#7f7c72; } .trace .g { color:#5fd38d; } .trace .h { color:#fff; }
+  .evals { position:absolute; right:-10px; top:-16px; font:600 12px/1 var(--mono); background:var(--card); border:1px solid var(--line); color:var(--ink); padding:8px 10px; border-radius:999px; box-shadow:0 8px 20px -12px rgba(0,0,0,.4); }
+  .evals b { color:var(--ok); }
+
+  .clients { display:flex; flex-wrap:wrap; align-items:center; gap:14px 42px; list-style:none; margin:24px 0 0; padding:22px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); color:#5f5c55; }
+  .clients li:first-child { font:12px/1 var(--mono); text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .clients li { font-size:18px; font-weight:600; letter-spacing:-.02em; }
+  .clients li:nth-child(3) { font-family:Georgia, serif; font-style:italic; font-weight:400; }
+  .clients li:nth-child(4) { font-family:var(--mono); letter-spacing:-.05em; }
+  .clients li:nth-child(6) { letter-spacing:.16em; font-size:14px; }
+
+  section.s { padding:96px 0 0; }
+  div[data-l="h2"] { width:fit-content; max-width:100%; }
+  .kicker { font:12.5px/1 var(--mono); color:var(--acc); margin:0 0 14px; }
+  h2 { font-size:clamp(28px,3.3vw,42px); letter-spacing:-.03em; line-height:1.07; margin:0; max-width:19em; }
+  .sub { color:var(--ink2); font-size:17px; max-width:34em; margin:14px 0 0; }
+
+  /* work */
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:40px; }
+  .case { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .case svg { display:block; width:100%; height:auto; border-bottom:1px solid var(--line); }
+  .case div { padding:18px 20px 22px; }
+  .case small { font:12px/1 var(--mono); color:var(--muted); }
+  .case h3 { margin:8px 0 6px; font-size:19px; letter-spacing:-.015em; }
+  .case p { margin:0; color:var(--ink2); font-size:15px; }
+  .case strong { display:block; margin-top:14px; font:600 13px/1.3 var(--mono); color:var(--ink); }
+
+  /* results */
+  .results { display:grid; grid-template-columns:.8fr 1.2fr; gap:48px; align-items:end; }
+  .chart { display:block; width:100%; height:auto; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  .chart .bar { transform-box:fill-box; transform-origin:50% 100%; }
+  .built .chart .bar, .chart.built .bar { animation:grow .55s cubic-bezier(.2,1.35,.4,1) both; animation-delay:calc(var(--i) * 32ms + 200ms); }
+  @keyframes grow { from { transform:scaleY(0); } }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin:40px 0 0; }
+  .kpis div { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .kpis dt { font-size:30px; font-weight:700; letter-spacing:-.03em; }
+  .kpis dd { margin:0; font-size:14px; color:var(--ink2); }
+  .note { font:12.5px/1.5 var(--mono); color:var(--muted); margin:14px 0 0; }
+
+  /* process */
+  .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; margin-top:40px; counter-reset:s; }
+  .step { border-top:2px solid var(--ink); padding-top:16px; }
+  .step b { font:600 12.5px/1 var(--mono); color:var(--acc); }
+  .step h3 { margin:10px 0 6px; font-size:19px; letter-spacing:-.015em; }
+  .step p { margin:0; font-size:15px; color:var(--ink2); }
+
+  /* stack */
+  .stack { display:grid; grid-template-columns:.95fr 1.05fr; gap:48px; align-items:start; }
+  pre.code { margin:0; background:var(--term); color:#d8d5cc; font:13px/1.75 var(--mono); padding:20px 22px; border-radius:12px; overflow:auto; }
+  pre.code .c { color:#7f7c72; } pre.code .k { color:#ff9a6b; } pre.code .s { color:#9fd8a8; } pre.code .f { color:#9cc3ff; }
+  .guards { list-style:none; margin:28px 0 0; padding:0; display:grid; gap:10px; }
+  .guards li { display:flex; gap:10px; color:var(--ink2); }
+  .guards li::before { content:"✓"; font:600 13px/1.6 var(--mono); color:var(--ok); }
+  .tools { display:flex; flex-wrap:wrap; gap:8px; list-style:none; margin:24px 0 0; padding:0; }
+  .tools li { font:12.5px/1 var(--mono); border:1px solid var(--line); background:var(--card); border-radius:999px; padding:8px 11px; }
+
+  /* pricing */
+  .price { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:40px; }
+  .tier { border:1px solid var(--line); border-radius:14px; padding:24px; background:var(--card); }
+  .tier.hot { border-color:var(--ink); background:var(--ink); color:var(--paper); }
+  .tier.hot p, .tier.hot li { color:#c9c6bd; }
+  .tier h3 { margin:0; font:600 12.5px/1 var(--mono); text-transform:uppercase; letter-spacing:.08em; }
+  .tier .amt { font-size:38px; font-weight:700; letter-spacing:-.04em; margin:16px 0 2px; }
+  .tier .amt small { font-size:14px; font-weight:400; letter-spacing:0; color:var(--muted); }
+  .tier p { margin:0 0 16px; color:var(--ink2); font-size:14.5px; }
+  .tier ul { margin:0; padding:0 0 0 18px; font-size:14.5px; color:var(--ink2); display:grid; gap:6px; }
+  blockquote { margin:40px 0 0; padding:28px 0 0; border-top:1px solid var(--line); display:grid; grid-template-columns:auto 1fr; gap:6px 18px; }
+  blockquote p { grid-column:2; margin:0; font-size:clamp(20px,2.2vw,26px); letter-spacing:-.02em; line-height:1.3; max-width:30em; }
+  blockquote::before { content:"“"; font:700 64px/0.9 Georgia, serif; color:var(--acc); }
+  blockquote footer { grid-column:2; font:13px/1.4 var(--mono); color:var(--muted); }
+
+  /* contact */
+  .contact { display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:start; }
+  form { display:grid; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; }
+  label { display:grid; gap:6px; font:12.5px/1 var(--mono); color:var(--ink2); }
+  input, textarea { font:15px/1.4 var(--sans); color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:8px; padding:11px 12px; }
+  textarea { min-height:92px; resize:vertical; }
+  .site-foot { margin-top:96px; border-top:1px solid var(--line); padding:26px 0 110px; display:flex; flex-wrap:wrap; gap:14px 32px; font-size:14px; color:var(--muted); }
+
+  /* ---------- agents ---------- */
+  #agents { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:5; contain:strict; }
+  .cur { position:absolute; left:0; top:0; will-change:transform; }
+  .cur svg { display:block; transform-origin:2px 2px; transition:transform .09s ease-out; }
+  .cur.down svg { transform:scale(.86); }
+  .cur span { position:absolute; left:15px; top:19px; white-space:nowrap; font:600 11px/1 var(--mono); color:#fff; background:var(--c); padding:4px 6px 4px 6px; border-radius:2px 7px 7px 7px; }
+  .cur.r.idle span { left:auto; right:10px; top:21px; border-radius:7px 2px 7px 7px; }
+  .mq { position:absolute; left:0; top:0; display:none; will-change:transform; border:1px dashed var(--c); outline:1px solid rgba(255,255,255,.55); outline-offset:-2px; }
+  .mq.on { display:block; }
+  .mq b { position:absolute; right:-1px; bottom:-19px; font:500 10px/1 var(--mono); color:#fff; background:var(--c); padding:3px 5px; white-space:nowrap; }
+  .mq i { position:absolute; left:-1px; right:-1px; top:-1px; height:2px; background:var(--c); opacity:0; }
+  .mq.drop b { display:none; }
+  .you { position:fixed; left:0; top:0; z-index:7; pointer-events:none; font:600 11px/1 var(--mono); color:var(--paper); background:var(--ink); padding:4px 7px; border-radius:2px 8px 8px 8px; opacity:0; transition:opacity .15s; will-change:transform; }
+  .you.on { opacity:1; }
+  .lq .mq b { display:none; }
+
+  .pill { position:fixed; z-index:8; right:16px; bottom:16px; display:flex; align-items:center; gap:12px; font:12.5px/1 var(--mono); background:var(--term); color:#d8d5cc; border-radius:999px; padding:6px 6px 6px 16px; box-shadow:0 12px 30px -12px rgba(0,0,0,.55); }
+  .pill .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--acc); margin-right:8px; vertical-align:1px; }
+  .pill.done .dot { background:var(--ok); }
+  .pill button { white-space:nowrap; font:inherit; color:var(--ink); background:var(--paper); border:0; border-radius:999px; padding:9px 13px; cursor:pointer; }
+  .pill button:hover { background:#fff; }
+
+  @media (max-width:880px) {
+    .wrap { padding:0 18px; }
+    .nav ul { display:none; }
+    .hero, .results, .stack, .contact { grid-template-columns:1fr; }
+    .hero { padding-top:32px; gap:56px; }
+    .trace { margin:-40px 0 0 -6px; width:calc(100% + 12px); font-size:11px; padding:12px; }
+    .cards, .price, .kpis { grid-template-columns:1fr; }
+    .steps { grid-template-columns:1fr 1fr; }
+    .stats { gap:0 18px; } .stats dt { font-size:22px; }
+    .cur.idle span { display:none; }
+    .pill { left:12px; right:12px; bottom:12px; justify-content:space-between; }
+  }
+  @media (max-width:480px) { .steps { grid-template-columns:1fr; } .evals { right:4px; } }
+</style>
+</head>
+<body>
+<p class="demo-tag"><b>Agent cursors</b> · scroll down: ten agents drag out each section as it arrives. Move your pointer near them, or press Rebuild.</p>
+
+<div class="wrap">
+  <header class="nav">
+    <a class="logo" href="#" aria-label="Ines Calder, home" data-b="planner" data-l="a.logo"><i>ic</i>calder/agents</a>
+    <nav aria-label="Main" data-b="editor" data-l="nav.menu"><ul><li><a href="#work">Work</a></li><li><a href="#process">Process</a></li><li><a href="#stack">Stack</a></li><li><a href="#pricing">Pricing</a></li></ul></nav>
+    <div class="right" data-b="deployer" data-l="a.btn"><a class="btn" href="#contact">Book a call</a></div>
+  </header>
+
+  <main>
+    <section class="hero" data-s>
+      <div>
+        <span class="eyebrow" data-b="scout" data-l="span.eyebrow"><i></i>Independent · booking from February</span>
+        <h1 data-b="writer" data-l="h1">I build AI agents that do the work, <em>not&nbsp;the&nbsp;demo.</em></h1>
+        <p class="lede" data-b="editor" data-l="p.lede">I'm Ines Calder, an independent engineer for operations teams. I design, ship and look after agents that triage invoices, chase paperwork and answer the queue at 3am, with evals, guardrails and a human on the hook.</p>
+        <div class="cta" data-b="deployer" data-l="div.cta"><a class="btn" href="#contact">Start with an audit</a><a class="btn ghost" href="#work">See the work</a></div>
+        <dl class="stats" data-b="analyst" data-l="dl.stats">
+          <div><dt>31</dt><dd>agents in production</dd></div>
+          <div><dt>4.2M</dt><dd>tasks a month</dd></div>
+          <div><dt>0</dt><dd>silent failures in Q3</dd></div>
+        </dl>
+      </div>
+      <div class="art">
+        <svg class="graph" data-b="designer" data-l="svg.graph" viewBox="0 0 440 330" role="img" aria-label="A network of ten connected agents around a central task">
+          <defs><pattern id="iso" width="22" height="12.7" patternUnits="userSpaceOnUse"><path d="M0 6.35 11 0 22 6.35 11 12.7Z" fill="none" stroke="#e3e0d7" stroke-width=".7"/></pattern></defs>
+          <rect width="440" height="330" fill="url(#iso)"/>
+          <g stroke="#141413" stroke-width="1.2" fill="none" opacity=".55">
+            <path d="M220 150 120 80M220 150 330 70M220 150 360 170M220 150 300 245M220 150 150 240M220 150 80 170M120 80 80 170M330 70 360 170M150 240 300 245M120 80 210 40M210 40 330 70"/>
+          </g>
+          <g stroke="#141413" stroke-width="1.4">
+            <circle cx="220" cy="150" r="26" fill="#141413"/>
+            <circle cx="120" cy="80" r="11" fill="#ff5b1f"/><circle cx="330" cy="70" r="11" fill="#2563eb"/><circle cx="360" cy="170" r="11" fill="#db2777"/>
+            <circle cx="300" cy="245" r="11" fill="#7c3aed"/><circle cx="150" cy="240" r="11" fill="#16a34a"/><circle cx="80" cy="170" r="11" fill="#d99a00"/>
+            <circle cx="210" cy="40" r="8" fill="#dc2626"/>
+          </g>
+          <text x="220" y="154" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#f4f3ef">task</text>
+          <g font-family="ui-monospace,Consolas,monospace" font-size="10.5" fill="#3d3c37">
+            <text x="96" y="62">planner</text><text x="314" y="52">researcher</text><text x="376" y="174">writer</text>
+            <text x="316" y="268">designer</text><text x="112" y="268">coder</text><text x="30" y="196">analyst</text><text x="224" y="36">qa</text>
+          </g>
+        </svg>
+        <pre class="trace" data-b="coder" data-l="pre.trace" aria-label="Example agent run log"><span class="h">run 4127 · invoice-triage</span>          <span class="g">● live</span>
+<span class="d">→</span> planner    split inbox into 14 tasks
+<span class="d">→</span> researcher matched 12 vendors in ERP
+<span class="d">→</span> writer     drafted 2 queries to AP
+<span class="d">→</span> qa         128/128 evals passed
+<span class="g">✓</span> posted 12 invoices · £48,210   <span class="d">6.4s</span></pre>
+        <span class="evals" data-b="qa" data-l="span.badge"><b>✓</b> 128 evals passing</span>
+      </div>
+    </section>
+
+    <ul class="clients" data-b="researcher" data-l="ul.clients" data-s>
+      <li>Agents running at</li><li>Ledgerline</li><li>Harbor &amp; Hale</li><li>copperleaf</li><li>Northwind Clinics</li><li>OSTRANDER</li>
+    </ul>
+
+    <section class="s" id="work" data-s>
+      <div data-b="writer" data-l="h2">
+        <p class="kicker">01 / work</p>
+        <h2>Agents that clear real queues, measured in hours handed back.</h2>
+      </div>
+      <div class="cards">
+        <article class="case" data-b="researcher" data-l="article.case">
+          <svg viewBox="0 0 360 170" aria-hidden="true"><rect width="360" height="170" fill="#fff3ec"/><g fill="none" stroke="#ff5b1f" stroke-width="1.5"><rect x="40" y="34" width="90" height="112" rx="4" fill="#fff"/><rect x="58" y="26" width="90" height="112" rx="4" fill="#fff"/><path d="M74 54h58M74 68h40M74 82h52M74 110h30"/></g><path d="M190 86h50l14-14m-14 14 14 14" stroke="#141413" stroke-width="1.5" fill="none"/><rect x="270" y="62" width="56" height="48" rx="24" fill="#ff5b1f"/><path d="m286 86 8 8 16-16" stroke="#fff" stroke-width="3" fill="none"/></svg>
+          <div><small>Ledgerline · finance ops</small><h3>Invoice triage agent</h3><p>Reads the AP inbox, matches vendors, drafts queries and posts clean invoices to the ledger.</p><strong>Month-end close: 9 days → 3</strong></div>
+        </article>
+        <article class="case" data-b="designer" data-l="article.case">
+          <svg viewBox="0 0 360 170" aria-hidden="true"><rect width="360" height="170" fill="#eef2ff"/><g stroke="#2563eb" stroke-width="1.5" fill="#fff"><path d="M60 120 120 90 180 120 120 150Z"/><path d="M60 120v-30l60-30 60 30v30" fill="none"/><path d="M180 100 240 70 300 100 240 130Z"/><path d="M180 100V74l60-30 60 30v26" fill="none"/></g><g fill="#2563eb"><rect x="104" y="96" width="32" height="10"/><rect x="224" y="76" width="32" height="10"/></g></svg>
+          <div><small>Harbor &amp; Hale · logistics</small><h3>Customs paperwork agent</h3><p>Fills declarations from shipping manifests and flags anything a broker should see first.</p><strong>4,800 a week · 0.3% sent to a human</strong></div>
+        </article>
+        <article class="case" data-b="editor" data-l="article.case">
+          <svg viewBox="0 0 360 170" aria-hidden="true"><rect width="360" height="170" fill="#ecfdf3"/><g fill="#fff" stroke="#16a34a" stroke-width="1.5"><rect x="70" y="30" width="220" height="112" rx="6"/></g><g fill="#16a34a"><rect x="84" y="56" width="26" height="18" rx="3" opacity=".25"/><rect x="116" y="56" width="26" height="18" rx="3"/><rect x="148" y="56" width="26" height="18" rx="3" opacity=".25"/><rect x="180" y="80" width="26" height="18" rx="3"/><rect x="212" y="80" width="26" height="18" rx="3" opacity=".25"/><rect x="244" y="104" width="26" height="18" rx="3"/><rect x="84" y="104" width="26" height="18" rx="3" opacity=".25"/></g><path d="M70 46h220" stroke="#16a34a" stroke-width="1.5"/></svg>
+          <div><small>Northwind Clinics · patient services</small><h3>Rebooking agent</h3><p>Answers cancellation calls overnight, offers open slots and hands tricky cases to the morning team.</p><strong>71% of rebookings handled before 8am</strong></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="s" id="results" data-s>
+      <div class="results">
+        <div data-b="writer" data-l="h2">
+          <p class="kicker">02 / results</p>
+          <h2>Hours handed back to the team, every month.</h2>
+          <p class="sub">Across six clients in 2026. Each bar is time people no longer spend copying between systems.</p>
+        </div>
+        <svg class="chart" data-b="analyst" data-l="svg.chart" viewBox="0 0 560 280" role="img" aria-label="Bar chart: hours returned per month rose from 120 in January to 1,460 in December">
+          <g stroke="#e3e0d7" stroke-width="1"><path d="M40 40h500M40 100h500M40 160h500M40 220h500"/></g>
+          <g font-family="ui-monospace,Consolas,monospace" font-size="10" fill="#77746c"><text x="34" y="44" text-anchor="end">1.5k</text><text x="34" y="104" text-anchor="end">1k</text><text x="34" y="164" text-anchor="end">500</text><text x="34" y="224" text-anchor="end">0</text>
+            <text x="64" y="244">Jan</text><text x="244" y="244">Jun</text><text x="502" y="244">Dec</text></g>
+          <g fill="#141413">
+            <rect class="bar" style="--i:0" x="58" y="206" width="28" height="14"/><rect class="bar" style="--i:1" x="100" y="198" width="28" height="22"/>
+            <rect class="bar" style="--i:2" x="142" y="184" width="28" height="36"/><rect class="bar" style="--i:3" x="184" y="170" width="28" height="50"/>
+            <rect class="bar" style="--i:4" x="226" y="150" width="28" height="70"/><rect class="bar" style="--i:5" x="268" y="140" width="28" height="80"/>
+            <rect class="bar" style="--i:6" x="310" y="118" width="28" height="102"/><rect class="bar" style="--i:7" x="352" y="104" width="28" height="116"/>
+            <rect class="bar" style="--i:8" x="394" y="86" width="28" height="134"/><rect class="bar" style="--i:9" x="436" y="70" width="28" height="150"/>
+            <rect class="bar" style="--i:10" x="478" y="56" width="28" height="164" fill="#ff5b1f"/>
+          </g>
+          <text x="492" y="48" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="11" font-weight="600" fill="#ff5b1f">1,460h</text>
+        </svg>
+      </div>
+      <dl class="kpis" data-b="scout" data-l="dl.kpis">
+        <div><dt>11,900h</dt><dd>returned to teams this year</dd></div>
+        <div><dt>£0.04</dt><dd>median cost per completed task</dd></div>
+        <div><dt>98.7%</dt><dd>tasks finished without a human</dd></div>
+      </dl>
+      <p class="note" data-b="qa" data-l="p.note">// numbers come from each agent's own run log, audited quarterly with the client.</p>
+    </section>
+
+    <section class="s" id="process" data-s>
+      <div data-b="planner" data-l="h2"><p class="kicker">03 / process</p><h2>Four steps, and nothing ships without evals.</h2></div>
+      <div class="steps">
+        <div class="step" data-b="planner" data-l="div.step"><b>01 · two weeks</b><h3>Shadow the work</h3><p>I sit with the people doing the job and log every decision they make, including the ones they don't notice.</p></div>
+        <div class="step" data-b="researcher" data-l="div.step"><b>02 · three weeks</b><h3>Prototype on real tickets</h3><p>The first agent runs on last month's queue, side by side with what your team actually did.</p></div>
+        <div class="step" data-b="coder" data-l="div.step"><b>03 · ongoing</b><h3>Write the evals first</h3><p>Every failure becomes a test. The agent ships when it beats your team's own error rate.</p></div>
+        <div class="step" data-b="qa" data-l="div.step"><b>04 · on a leash</b><h3>Ship with limits</h3><p>Spending caps, approval steps and a kill switch your ops lead can press without calling me.</p></div>
+      </div>
+    </section>
+
+    <section class="s" id="stack" data-s>
+      <div class="stack">
+        <div>
+          <div data-b="writer" data-l="h2"><p class="kicker">04 / stack</p><h2>Plain code you own, not a platform you rent.</h2></div>
+          <ul class="guards" data-b="qa" data-l="ul.guards">
+            <li>Hard caps on money, messages and API calls per run</li>
+            <li>Human approval for anything new: vendors, refunds, customers</li>
+            <li>Every step logged, replayable and diffable</li>
+            <li>Runs in your cloud, under your keys</li>
+          </ul>
+          <ul class="tools" data-b="deployer" data-l="ul.tools"><li>Python</li><li>Postgres</li><li>Temporal</li><li>NetSuite</li><li>Xero</li><li>Gmail</li><li>Twilio</li><li>AWS</li></ul>
+        </div>
+<pre class="code" data-b="coder" data-l="pre.code"><span class="k">from</span> relay <span class="k">import</span> Agent, guard
+
+invoices = <span class="f">Agent</span>(
+    name=<span class="s">"invoice-triage"</span>,
+    tools=[erp.lookup, mail.draft, ledger.post],
+    guards=[
+        guard.<span class="f">amount_cap</span>(<span class="s">5_000</span>),
+        guard.<span class="f">human_review</span>(<span class="s">"new_vendor"</span>),
+    ],
+)
+
+<span class="f">@invoices.on</span>(<span class="s">"inbox:ap@ledgerline.co"</span>)
+<span class="k">def</span> <span class="f">triage</span>(msg):
+    doc = invoices.<span class="f">extract</span>(msg.attachments)
+    <span class="k">if</span> doc.confidence &lt; <span class="s">0.92</span>:
+        <span class="k">return</span> invoices.<span class="f">escalate</span>(doc, to=<span class="s">"ap-team"</span>)
+    <span class="k">return</span> invoices.<span class="f">post</span>(doc)  <span class="c"># logged, replayable</span></pre>
+      </div>
+    </section>
+
+    <section class="s" id="pricing" data-s>
+      <div data-b="editor" data-l="h2"><p class="kicker">05 / pricing</p><h2>Fixed prices. You keep the code.</h2></div>
+      <div class="price">
+        <div class="tier" data-b="analyst" data-l="div.tier"><h3>Audit</h3><div class="amt">£4,800</div><p>Two weeks. Which queues are worth an agent, and which aren't.</p><ul><li>Shadowing and decision log</li><li>Ranked opportunity list</li><li>Eval set you keep</li></ul></div>
+        <div class="tier hot" data-b="planner" data-l="div.tier.hot"><h3>Build</h3><div class="amt">from £18k</div><p>One agent, live in about six weeks.</p><ul><li>Prototype on real tickets</li><li>Guardrails and approvals</li><li>Handover and runbook</li></ul></div>
+        <div class="tier" data-b="deployer" data-l="div.tier"><h3>Retainer</h3><div class="amt">£3,200<small> / month</small></div><p>I watch the runs so you don't have to.</p><ul><li>Weekly eval reports</li><li>Fixes within a day</li><li>New tools as you grow</li></ul></div>
+      </div>
+      <blockquote data-b="scout" data-l="blockquote"><p>Ines's agents closed our books faster than the people who trained them, and they tell us when they're unsure.</p><footer>Priya Raman, Finance Director, Ledgerline</footer></blockquote>
+    </section>
+
+    <section class="s" id="contact" data-s>
+      <div class="contact">
+        <div data-b="writer" data-l="h2"><p class="kicker">06 / contact</p><h2>Got a queue nobody wants to work?</h2><p class="sub">Tell me what lands in it and roughly how much. I reply within two working days, usually with questions.</p></div>
+        <form data-b="deployer" data-l="form" onsubmit="event.preventDefault(); this.querySelector('button').textContent='Sent, thank you';">
+          <label>Name<input name="name" autocomplete="name" required></label>
+          <label>Work email<input name="email" type="email" autocomplete="email" required></label>
+          <label>The queue<textarea name="queue" placeholder="e.g. 600 supplier invoices a week in a shared inbox"></textarea></label>
+          <button class="btn" type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot" data-b="editor" data-l="footer" data-s>
+    <span class="mono">calder/agents</span><span>Ines Calder Ltd · Bristol, UK</span><a href="#">GitHub</a><a href="#">Writing</a><span>© 2026</span>
+  </footer>
+</div>
+
+<div id="agents" aria-hidden="true"></div>
+<div class="you" id="you" aria-hidden="true">you</div>
+<div class="pill" id="pill"><span><span class="dot"></span><span id="count">0 / 0 parts</span></span><button type="button" id="rebuild">↻ Rebuild</button></div>
+
+<script>
+(() => {
+  const html = document.documentElement, layer = document.getElementById('agents');
+  const youEl = document.getElementById('you'), pill = document.getElementById('pill'), countEl = document.getElementById('count');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const AG = [['planner','#ff5b1f'],['researcher','#2563eb'],['writer','#db2777'],['designer','#7c3aed'],['coder','#16a34a'],
+              ['analyst','#d99a00'],['qa','#dc2626'],['editor','#0d9488'],['scout','#65a30d'],['deployer','#8b5a2b']];
+  const blocks = [...document.querySelectorAll('[data-b]')];
+  const sections = [...document.querySelectorAll('[data-s]')];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const io3 = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const out3 = t => 1 - Math.pow(1 - t, 3);
+  const ARROW = c => `<svg width="18" height="22" viewBox="0 0 18 22"><path d="M2 1.5v16.2l4.3-3.9 2.9 6.4 2.9-1.3-2.9-6.3h5.9Z" fill="${c}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
+  // ---- agents ----
+  const agents = AG.map(([name, c], i) => {
+    const el = document.createElement('div'); el.className = 'cur idle' + (i % 2 ? ' r' : ''); el.style.setProperty('--c', c);
+    el.innerHTML = ARROW(c) + `<span>${name}</span>`;
+    const mq = document.createElement('div'); mq.className = 'mq'; mq.style.setProperty('--c', c);
+    mq.innerHTML = '<i></i><b></b>';
+    layer.append(mq, el);
+    return { name, c, i, el, tag: el.lastChild, mq, sz: mq.lastChild, scan: mq.firstChild, x: 0, y: 0, ox: 0, oy: 0,
+      q: [], acts: [], down: false, ax: 0, ay: 0, task: null, speed: rnd(.85, 1.2), phase: rnd(0, 6.28), hideAt: 0, szTxt: '', idle: true };
+  });
+  const byName = Object.fromEntries(agents.map(a => [a.name, a]));
+  // live drags are drawn on one canvas: resizing dashed DOM borders every frame cost ~5% slow frames at 4x CPU
+  const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:5';
+  layer.before(cv);
+  const cx2 = cv.getContext('2d'), MONO = getComputedStyle(html).getPropertyValue('--mono');
+  let cvDpr = 1, cvDirty = false;
+  function sizeCanvas() { cvDpr = Math.min(devicePixelRatio || 1, 1.5); cv.width = Math.round(innerWidth * cvDpr); cv.height = Math.round(innerHeight * cvDpr); cvDirty = true; }
+  sizeCanvas(); addEventListener('resize', sizeCanvas);
+
+  // ---- geometry cache: layout never changes while building (visibility only), so measure once per resize ----
+  let rects = null, vw = innerWidth, vh = innerHeight, sy = scrollY;
+  function measure() {
+    rects = new Map(); const ox = scrollX, oy = scrollY;
+    for (const el of blocks) { const r = el.getBoundingClientRect(); rects.set(el, { x: r.left + ox, y: r.top + oy, w: r.width, h: r.height }); }
+    vw = html.clientWidth; vh = innerHeight;
+  }
+  function park(a, t) {
+    const gutter = Math.max(0, (vw - 1140) / 2);
+    const left = a.i % 2 === 0, slot = (Math.floor(a.i / 2) + .5) / 5;
+    const x = left ? Math.max(6, gutter - 64) : Math.min(vw - 24, vw - gutter + 40);
+    return [x + Math.sin(t * .0006 + a.phase) * 5, sy + vh * (.14 + .66 * slot) + Math.cos(t * .0005 + a.phase * 1.7) * 6];
+  }
+
+  // ---- building ----
+  let builtN = 0;
+  function setCount() {
+    const working = agents.filter(a => !a.idle).length;
+    countEl.textContent = builtN === blocks.length ? `${builtN}/${blocks.length} parts · built by 10 agents`
+      : `${builtN}/${blocks.length} parts · ${working} working`;
+    pill.classList.toggle('done', builtN === blocks.length);
+  }
+  function buildNow(el, anim) {
+    if (el.classList.contains('built')) return;
+    el.classList.add('built'); builtN++;
+    if (anim) el.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 230, easing: 'steps(7, end)' });
+  }
+  function buildAll() { blocks.forEach(el => buildNow(el, false)); agents.forEach(a => { a.q = []; }); setCount(); }
+
+  // ---- action plans: an agent runs a list of timed moves, waits and presses ----
+  const mv = (x, y, dur, ease, bend = 0) => ({ k: 'mv', x, y, dur, ease, bend });
+  const wait = dur => ({ k: 'w', dur });
+  function plan(a, task) {
+    const r = rects.get(task.el), sp = a.speed * (a.q.length > 2 ? .7 : 1), acts = [];
+    const roll = Math.random(), p1 = rnd(3, 9), p2 = rnd(2, 7);
+    let sx, sy0, ex, ey;
+    if (roll < .62) { sx = r.x - p1; sy0 = r.y - p1; ex = r.x + r.w + p2; ey = r.y + r.h + p2; }       // top-left to bottom-right
+    else if (roll < .82) { sx = r.x + r.w + p1; sy0 = r.y - p1; ex = r.x - p2; ey = r.y + r.h + p2; } // top-right to bottom-left
+    else { sx = r.x + r.w + p1; sy0 = r.y + r.h + p1; ex = r.x - p2; ey = r.y - p2; }                  // bottom-right to top-left
+    // travel: curved, eased, a small overshoot then settle on the corner
+    const d = Math.hypot(sx - a.x, sy0 - a.y) || 1, ov = Math.min(16, d * .05);
+    acts.push(mv(sx + (sx - a.x) / d * ov, sy0 + (sy0 - a.y) / d * ov, clamp(220 + d * .42, 260, 820) * sp, io3, rnd(-.28, .28)));
+    acts.push(mv(sx, sy0, 120 * sp + 30, out3));
+    acts.push(wait(rnd(60, 220)), { k: 'down' });
+    // drag: sometimes hesitate midway, always overshoot the far corner and pull it back
+    const sgx = Math.sign(ex - sx), sgy = Math.sign(ey - sy0), diag = Math.hypot(ex - sx, ey - sy0);
+    const dd = clamp(280 + diag * .45, 340, 950) * sp, oX = ex + sgx * rnd(6, 22), oY = ey + sgy * rnd(5, 18);
+    if (Math.random() < .35) {
+      const f = rnd(.5, .75);
+      acts.push(mv(sx + (ex - sx) * f + rnd(-14, 14), sy0 + (ey - sy0) * f + rnd(-10, 10), dd * .55, io3, .06));
+      acts.push(wait(rnd(140, 380)), mv(oX, oY, dd * .55, out3, rnd(-.05, .05)));
+    } else acts.push(mv(oX, oY, dd, io3, rnd(-.1, .1)));
+    acts.push(wait(rnd(40, 140)));
+    if (Math.random() < .4) acts.push(mv(ex - sgx * rnd(4, 9), ey - sgy * rnd(3, 8), 150, out3), wait(rnd(60, 150)));
+    acts.push(mv(ex, ey, rnd(150, 230), out3), wait(rnd(40, 120)), { k: 'up', task }, wait(80));
+    acts.push(mv(ex + sgx * rnd(14, 30), ey + rnd(18, 34), 280, out3, .3));
+    return acts;
+  }
+
+  function begin(a, ac, now) {
+    ac.on = true;
+    if (ac.k === 'mv') {
+      ac.fx = a.x; ac.fy = a.y;
+      const dx = ac.x - a.x, dy = ac.y - a.y;
+      ac.cx = (a.x + ac.x) / 2 - dy * ac.bend; ac.cy = (a.y + ac.y) / 2 + dx * ac.bend;
+    } else if (ac.k === 'down') {
+      a.down = true; a.ox = a.oy = 0; a.ax = a.x; a.ay = a.y;
+      a.el.classList.add('down'); a.mq.classList.remove('drop'); a.hideAt = 0;
+    } else if (ac.k === 'up') {
+      a.down = false; a.el.classList.remove('down');
+      const r = rects.get(ac.task.el);
+      // the selection snaps to the element's true bounds, a scan line sweeps it and the element renders in step
+      a.mq.classList.add('drop', 'on');
+      a.mq.style.transform = `translate(${r.x}px,${r.y}px)`; a.mq.style.width = r.w + 'px'; a.mq.style.height = r.h + 'px';
+      a.mq.animate([{ backgroundColor: a.c + '30' }, { backgroundColor: a.c + '00' }], { duration: 300, easing: 'steps(4, end)' });
+      a.scan.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 1, transform: `translateY(${r.h}px)` }], { duration: 230, easing: 'steps(7, end)' });
+      buildNow(ac.task.el, true); a.hideAt = now + 330; setCount();
+      a.tag.textContent = a.name + ' ✓';
+    }
+  }
+
+  function startTask(a, task, now) {
+    if (task.el.classList.contains('built')) return;
+    const r = rects.get(task.el);
+    // work far outside the view is finished off-screen, so effort goes where the visitor is looking
+    if (r.w < 16 || r.h < 12 || r.y + r.h < sy - vh * .6 || r.y > sy + vh * 1.6) { buildNow(task.el, false); setCount(); return; }
+    a.task = task; a.acts = plan(a, task);
+    a.tag.textContent = `${a.name} · ${task.el.dataset.l}`;
+    if (a.idle) { a.idle = false; a.el.classList.remove('idle'); setCount(); }
+  }
+
+  // ---- visitor pointer ----
+  let px = -999, py = -999, yx = -999, yy = -999, hasPtr = false;
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    px = e.clientX; py = e.clientY;
+    if (!hasPtr) { hasPtr = true; yx = px; yy = py; youEl.classList.add('on'); }
+    wake();
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { hasPtr = false; px = py = -999; youEl.classList.remove('on'); });
+
+  // ---- frame loop ----
+  let running = false, last = 0, calmSince = 0, lq = 0, ft = [], base = 1e3, maxActive = 10;
+  function wake() { if (!running && !still) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
+  function loop(now) {
+    const dt = Math.min(64, now - last); last = now;
+    if (!rects) measure();                       // reads first, before any writes this frame
+    sy = scrollY;
+    let busy = false, active = agents.filter(a => a.acts.length).length;
+    const vx = px + scrollX, vy = py + sy, drags = [];
+    for (const a of agents) {
+      if (!a.acts.length) {
+        while (a.q.length && a.q[0].at <= now && !a.acts.length && active < maxActive) { startTask(a, a.q.shift(), now); if (a.acts.length) active++; }
+        if (a.q.length) busy = true;
+      }
+      if (a.acts.length) {
+        busy = true;
+        let ac = a.acts[0];
+        while (ac) {
+          if (!ac.on) { ac.t0 = ac.t0 ?? now; begin(a, ac, now); }
+          const t = ac.dur ? Math.min(1, (now - ac.t0) / ac.dur) : 1;
+          if (ac.k === 'mv') { const e = ac.ease(t), u = 1 - e; a.x = u * u * ac.fx + 2 * u * e * ac.cx + e * e * ac.x; a.y = u * u * ac.fy + 2 * u * e * ac.cy + e * e * ac.y; }
+          if (t < 1) break;
+          a.acts.shift(); const nx = a.acts[0]; if (nx) nx.t0 = ac.t0 + (ac.dur || 0); ac = nx;
+        }
+        if (!a.acts.length) { a.task = null; if (!a.q.length) { a.idle = true; a.el.classList.add('idle'); a.tag.textContent = a.name; setCount(); } }
+      } else {
+        const [tx, ty] = park(a, now), k = 1 - Math.exp(-dt / (260 + a.i * 25));
+        a.x += (tx - a.x) * k; a.y += (ty - a.y) * k;
+        if (Math.abs(tx - a.x) + Math.abs(ty - a.y) > 4) busy = true; // the drift alone lags ~3px, so this means 'arrived'
+      }
+      // polite: drift out of the visitor's way unless mid-drag
+      let gx = 0, gy = 0;
+      if (!a.down && hasPtr) {
+        const dx = a.x - vx, dy = a.y - vy, d = Math.hypot(dx, dy);
+        if (d < 110) { const f = (110 - d) / 110 * 72 / (d || 1); gx = dx * f; gy = dy * f; }
+      }
+      const ka = 1 - Math.exp(-dt / 90);
+      a.ox += (gx - a.ox) * ka; a.oy += (gy - a.oy) * ka;
+      if (Math.abs(gx - a.ox) + Math.abs(gy - a.oy) > .5) busy = true;
+      const X = a.x + a.ox, Y = a.y + a.oy;
+      const tf = `translate3d(${X.toFixed(1)}px,${Y.toFixed(1)}px,0)`;
+      if (tf !== a.tf) { a.tf = tf; a.el.style.transform = tf; }
+      if (a.down) {
+        const x0 = Math.min(a.ax, X), y0 = Math.min(a.ay, Y), w = Math.abs(X - a.ax), h = Math.abs(Y - a.ay);
+        drags.push([a.c, x0, y0 - sy, w, h]);
+      } else if (a.hideAt && now > a.hideAt) { a.hideAt = 0; a.mq.classList.remove('on'); }
+      if (a.hideAt) busy = true;
+    }
+    if (drags.length || cvDirty) {
+      const c = cx2; c.setTransform(cvDpr, 0, 0, cvDpr, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
+      c.font = `500 10px ${MONO}`; c.textBaseline = 'top';
+      for (const [col, x, y, w, h] of drags) {
+        c.setLineDash([]); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1; c.strokeRect(x + 1.5, y + 1.5, Math.max(0, w - 3), Math.max(0, h - 3));
+        c.setLineDash([4, 3]); c.strokeStyle = col; c.strokeRect(x + .5, y + .5, w, h);
+        if (!lq) { const t = `${Math.round(w)} × ${Math.round(h)}`, tw = c.measureText(t).width + 10; c.fillStyle = col; c.fillRect(x + w + 1 - tw, y + h + 2, tw, 16); c.fillStyle = '#fff'; c.fillText(t, x + w + 6 - tw, y + h + 6); }
+      }
+      cvDirty = drags.length > 0;
+    }
+    if (hasPtr) {
+      const k = 1 - Math.exp(-dt / 45); yx += (px - yx) * k; yy += (py - yy) * k;
+      youEl.style.transform = `translate3d(${(yx + 14).toFixed(1)}px,${(yy + 20).toFixed(1)}px,0)`;
+      if (Math.abs(px - yx) + Math.abs(py - yy) > .5) busy = true;
+    }
+    // adapt: if over 8% of busy frames run long, step down for good (1: drop the size labels, 2: fewer agents at once)
+    if (busy) { ft.push(dt); if (ft.length >= 90) { base = Math.min(base, ft.sort((p, q) => p - q)[45]); const slow = ft.filter(v => v > base * 1.5).length; if (slow > 7 && lq < 2) { lq++; html.classList.add('lq'); html.dataset.q = lq; if (lq === 2) maxActive = 5; } ft = []; } }
+    if (busy) calmSince = now; else if (now - calmSince > 1200) { running = false; return; }
+    requestAnimationFrame(loop);
+  }
+
+  // ---- scroll-driven work: a section's agents start as it comes into view ----
+  const queued = new Set();
+  function enqueue(sec) {
+    if (queued.has(sec)) return; queued.add(sec);
+    const now = performance.now();
+    [...sec.querySelectorAll('[data-b]'), ...(sec.matches('[data-b]') ? [sec] : [])].forEach((el, n) => {
+      const a = byName[el.dataset.b];
+      a.q.push({ el, at: now + n * 55 + rnd(0, 240) });
+    });
+    wake();
+  }
+  const onSeen = es => es.forEach(e => e.isIntersecting && enqueue(e.target));
+  const io = new IntersectionObserver(onSeen, { rootMargin: '0px 0px -4% 0px' });
+  const ioEnd = new IntersectionObserver(onSeen); // the last part may never cross the 4% line, so it starts when it shows at all
+  const lastS = sections[sections.length - 1];
+  const observe = () => sections.forEach(s => (s === lastS ? ioEnd : io).observe(s));
+
+  function scatter() {
+    // agents enter from just outside the window edges
+    sy = scrollY;
+    agents.forEach(a => { const left = a.i % 2 === 0; a.x = left ? -30 : innerWidth + 10; a.y = sy + rnd(.1, .9) * innerHeight; });
+  }
+  function start() {
+    // nav parts sit outside any section; the hero's observer takes them too
+    const nav = document.querySelector('header.nav');
+    const navTask = () => { if (!queued.has(nav)) { queued.add(nav); const now = performance.now(); nav.querySelectorAll('[data-b]').forEach(el => byName[el.dataset.b].q.push({ el, at: now + rnd(0, 300) })); } };
+    navTask();
+    observe();
+    wake();
+    return navTask;
+  }
+
+  function rebuild() {
+    agents.forEach(a => { a.q = []; a.acts = []; a.down = false; a.hideAt = 0; a.el.classList.remove('down'); a.mq.classList.remove('on'); a.idle = true; a.el.classList.add('idle'); a.tag.textContent = a.name; });
+    blocks.forEach(el => el.classList.remove('built')); builtN = 0;
+    queued.clear(); io.disconnect(); ioEnd.disconnect();
+    scrollTo({ top: 0, behavior: 'instant' });
+    rects = null; navTask(); observe(); setCount(); wake();
+  }
+
+  addEventListener('resize', () => { rects = null; wake(); });
+  addEventListener('scroll', wake, { passive: true });
+  // keyboard users get the finished page immediately so focus never lands on a hidden part
+  addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'Escape') { buildAll(); } });
+  document.getElementById('rebuild').onclick = rebuild;
+
+  let navTask = () => {};
+  if (still) {
+    // reduced motion: page complete, agents parked at the edges, no movement
+    builtN = blocks.length; setCount(); measure(); sy = scrollY;
+    agents.forEach(a => { const [x, y] = park(a, 0); a.el.style.transform = `translate3d(${x}px,${y}px,0)`; });
+    document.getElementById('rebuild').hidden = true;
+  } else {
+    scatter(); navTask = start(); setCount();
+  }
+})();
+</script>
+</body>
+</html>

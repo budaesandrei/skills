@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: liquid toggle</title>
+  <style>
+    :root { --ink: #1f3cff; --paper: #ffffff; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; --sans: "Segoe UI Variable Display", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    * { box-sizing: border-box; margin: 0; }
+    body { min-height: 100svh; display: grid; place-content: center; gap: 56px; padding: 48px 20px; background: var(--paper); color: var(--ink); font: 17px/1.4 var(--sans); }
+    .dark { --ink: #f3f1ea; --paper: #14141a; background: var(--paper); color: var(--ink); padding: 32px; border-radius: 20px; }
+    h1 { font: 600 clamp(2rem, 6vw, 3.4rem)/1 var(--sans); letter-spacing: -0.04em; }
+    .demo { display: grid; gap: 14px; justify-items: start; }
+
+    /* ---- the toggle: a real radio group; the liquid is decoration behind the labels ---- */
+    .lt { border: 0; padding: 0; min-width: 0; }
+    .lt legend { font: 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+    .lt-track { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid currentColor; border-radius: 999px; padding: 4px; }
+    .lt-goo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .lt-goo g { fill: var(--ink); }
+    .lt label { position: relative; display: grid; place-items: center; min-width: 7.5rem; min-height: 44px; padding: 0 22px; border-radius: 999px; cursor: pointer; font-weight: 500; font-size: 1.15rem; transition: color .15s; }
+    /* XOR without a shader: a copy of the labels in the paper colour, clipped to the knob's capsule every frame */
+    .lt-inv { position: absolute; inset: 0; padding: 4px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; color: var(--paper); pointer-events: none; clip-path: inset(50%); }
+    .lt-inv span { display: grid; place-items: center; min-width: 7.5rem; min-height: 44px; padding: 0 22px; font-weight: 500; font-size: 1.15rem; }
+    .lt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+    .lt label:has(input:focus-visible) { outline: 2px solid #ff6a00; outline-offset: 3px; }
+    .readout { font: 600 2.2rem/1 var(--sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .readout small { font: 400 1rem var(--sans); opacity: .7; }
+    @media (max-width: 420px) { .lt label, .lt-inv span { min-width: 0; padding: 0 14px; } }
+  </style>
+</head>
+<body>
+  <h1>Liquid toggle</h1>
+
+  <div class="demo">
+    <fieldset class="lt" data-liquid>
+      <legend>Billing</legend>
+      <div class="lt-track">
+        <svg class="lt-goo" aria-hidden="true"><g><rect class="knob"/><rect class="tail"/></g></svg>
+        <label><input type="radio" name="billing" value="month" checked>Monthly</label>
+        <label><input type="radio" name="billing" value="year">Yearly</label>
+      </div>
+    </fieldset>
+    <p class="readout" aria-live="polite" id="price">£12 <small>a month</small></p>
+  </div>
+
+  <div class="demo dark">
+    <fieldset class="lt" data-liquid>
+      <legend>Range</legend>
+      <div class="lt-track">
+        <svg class="lt-goo" aria-hidden="true"><g><rect class="knob"/><rect class="tail"/></g></svg>
+        <label><input type="radio" name="range" value="day">Day</label>
+        <label><input type="radio" name="range" value="week" checked>Week</label>
+        <label><input type="radio" name="range" value="month">Month</label>
+      </div>
+    </fieldset>
+  </div>
+
+  <!-- One shared filter: blur the two shapes together, then cut the alpha sharp again. That is the "neck" between them. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="lt-goo" x="-20%" y="-50%" width="140%" height="200%">
+      <feGaussianBlur stdDeviation="5"/>
+      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/>
+    </filter>
+  </svg>
+
+  <script>
+    const LIQUID = {
+      stiffness: 260, damping: 20,   // the knob's spring (1/s²); higher damping = less overshoot
+      tailRate: 8,                   // 1/s: how fast the trailing drop catches up
+      thinning: 0.22,                // how much the knob narrows while it is stretched
+      preview: true,                 // the knob follows the pointer over the control; a click still decides
+    };
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+    function liquidToggle(fs) {
+      const track = fs.querySelector('.lt-track'), svg = fs.querySelector('.lt-goo'), knob = svg.querySelector('.knob'), tail = svg.querySelector('.tail');
+      const labels = [...fs.querySelectorAll('label')], inputs = labels.map((l) => l.querySelector('input'));
+      svg.querySelector('g').setAttribute('filter', 'url(#lt-goo)');
+      const inv = document.createElement('div'); inv.className = 'lt-inv'; inv.setAttribute('aria-hidden', 'true');
+      labels.forEach((l) => { const sp = document.createElement('span'); sp.textContent = l.textContent.trim(); inv.append(sp); });
+      track.append(inv);
+      const s = { x: 0, v: 0, t: 0, target: 0, hover: null, running: false, last: 0 };
+      const centre = (el) => el.offsetLeft + el.offsetWidth / 2;
+      const chosen = () => labels[Math.max(0, inputs.findIndex((i) => i.checked))];
+      const goal = () => s.hover ?? centre(chosen());
+      function draw() {
+        const L = labels[0], w = L.offsetWidth - 2, h = L.offsetHeight, y = L.offsetTop;
+        const stretch = Math.min(Math.abs(s.x - s.t) / w, 1);
+        const kh = h * (1 - stretch * LIQUID.thinning), th = h * (0.85 - stretch * 0.35);
+        const kw = w * (1 - stretch * 0.1), tw = Math.max(w * 0.7, th);
+        Object.entries({ x: s.x - kw / 2, y: y + (h - kh) / 2, width: kw, height: kh, rx: kh / 2 }).forEach(([k, v]) => knob.setAttribute(k, v));
+        Object.entries({ x: s.t - tw / 2, y: y + (h - th) / 2, width: tw, height: th, rx: th / 2 }).forEach(([k, v]) => tail.setAttribute(k, v));
+        // the inverted labels show through both drops (the neck itself is left out: it is thin and brief)
+        const pill = (x, y, w, h) => { const r = h / 2; return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`; };
+        inv.style.clipPath = `path('${pill(s.x - kw / 2, y + (h - kh) / 2, kw, kh)}${pill(s.t - tw / 2, y + (h - th) / 2, tw, th)}')`;
+      }
+      function step(now) {
+        const dt = Math.min((now - s.last) / 1000, 1 / 30); s.last = now;
+        const g = goal();
+        if (reduce.matches) { s.x = s.t = g; s.v = 0; }
+        else {
+          s.v += (g - s.x) * LIQUID.stiffness * dt; s.v *= Math.exp(-LIQUID.damping * dt); s.x += s.v * dt;
+          s.t += (s.x - s.t) * (1 - Math.exp(-LIQUID.tailRate * dt));
+        }
+        draw();
+        if (Math.abs(g - s.x) + Math.abs(s.v) * 0.05 + Math.abs(s.x - s.t) > 0.3) requestAnimationFrame(step);
+        else { s.x = s.t = g; s.v = 0; draw(); s.running = false; }
+      }
+      const kick = () => { if (!s.running) { s.running = true; s.last = performance.now(); requestAnimationFrame(step); } };
+      inputs.forEach((i) => i.addEventListener('change', kick));
+      if (LIQUID.preview) {
+        track.addEventListener('pointermove', (e) => {
+          if (e.pointerType !== 'mouse') return;              // touch has no hover: it just taps
+          const r = track.getBoundingClientRect();
+          s.hover = Math.min(Math.max(e.clientX - r.left, centre(labels[0])), centre(labels.at(-1))); kick();
+        });
+        track.addEventListener('pointerleave', () => { s.hover = null; kick(); });
+      }
+      new ResizeObserver(() => { s.x = s.t = goal(); draw(); }).observe(track);
+    }
+    document.querySelectorAll('[data-liquid]').forEach(liquidToggle);
+
+    // the demo's own content: the choice changes something real
+    const price = document.getElementById('price');
+    document.querySelectorAll('input[name="billing"]').forEach((i) => i.addEventListener('change', () => {
+      price.innerHTML = i.value === 'year' ? '£120 <small>a year, two months free</small>' : '£12 <small>a month</small>';
+    }));
+  </script>
+</body>
+</html>

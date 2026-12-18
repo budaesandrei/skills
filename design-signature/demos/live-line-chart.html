@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: line chart with a travelling light</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0c1418; --ink: #edf3f1; --soft: #9db0b2; --rule: #223036; --c: #d98a10; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--ink); font: 16px/1.45 Bahnschrift, "DIN Alternate", "Avenir Next", "Segoe UI", sans-serif; padding: clamp(20px, 4vw, 56px); min-height: 100svh; }
+    main { max-width: 1480px; margin: auto; }
+    .top { display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: end; justify-content: space-between; }
+    h1 { font-size: 1.15rem; font-weight: 600; }
+    h2 { font-size: 1rem; font-weight: 600; }
+    .now { font-size: clamp(4.4rem, 11vw, 9.5rem); line-height: .86; letter-spacing: -.035em; font-weight: 600; margin-top: 14px; }
+    .now small { font-size: .28em; letter-spacing: 0; font-weight: 400; color: var(--soft); margin-left: .25em; }
+    .soft { color: var(--soft); }
+    .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button { font: inherit; font-size: .92rem; color: var(--ink); background: #18242a; border: 0; border-radius: 6px; padding: 0 14px; min-height: 44px; cursor: pointer; transition: background .15s; }
+    @media (hover: hover) { button:hover { background: #24343b; } }
+    .styles { display: flex; background: #18242a; border-radius: 6px; }
+    .styles button { background: none; color: var(--soft); }
+    .styles button[aria-pressed="true"] { color: #0c1418; background: #f3c069; }
+    :focus-visible { outline: 2px solid #f3c069; outline-offset: 3px; border-radius: 6px; }
+
+    .chart { position: relative; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+    .chart svg, .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .chart canvas { pointer-events: none; }
+    .chart.main { height: clamp(280px, 44vh, 460px); margin-top: 8px; }
+    .grid { stroke: var(--rule); stroke-width: 1; shape-rendering: crispEdges; }
+    .line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    text { fill: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+    text.mark { fill: var(--ink); }
+    .cross { stroke: #b9c9c8; stroke-width: 1; }
+    .span { fill: var(--c); opacity: .13; }
+    .end { fill: var(--c); stroke: var(--bg); stroke-width: 2; }
+    .stale .end { fill: var(--bg); stroke: var(--c); }
+    .tip { position: absolute; left: 0; top: 0; pointer-events: none; background: #edf3f1; color: #0c1418; border-radius: 6px; padding: 8px 12px; font-size: .9rem; line-height: 1.3; white-space: nowrap; }
+    .tip b { display: block; font-size: 1.35rem; font-weight: 600; }
+    [hidden] { display: none !important; }
+
+    .sources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 40px; }
+    .sources header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .sources h2::before { content: ""; display: inline-block; width: 16px; height: 3px; background: var(--c); margin-right: 10px; vertical-align: .25em; }
+    .sources .chart { height: 130px; }
+    .read { font-variant-numeric: tabular-nums; color: var(--soft); font-size: .92rem; }
+    .read b { color: var(--ink); font-weight: 600; font-size: 1.15rem; }
+    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 48px; margin-top: 32px; color: var(--soft); font-size: .92rem; }
+    .foot p { max-width: 62ch; }
+    summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+    .scroll { max-height: 320px; overflow: auto; }
+    table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 5px 20px 5px 0; font-weight: 400; border-bottom: 1px solid var(--rule); }
+    thead th { color: var(--ink); position: sticky; top: 0; background: var(--bg); }
+    @media (max-width: 760px) { .sources { grid-template-columns: minmax(0, 1fr); gap: 28px; } .sources .chart { height: 110px; } }
+    @media (prefers-reduced-motion: reduce) { #pause, .styles { display: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top">
+      <div>
+        <h1>Electricity demand on the island</h1>
+        <p class="now"><span id="now"></span><small>MW at 18:45</small></p>
+      </div>
+      <div class="tools">
+        <div class="styles" role="group" aria-label="Style of the travelling light">
+          <button data-style="pulse" aria-pressed="true">Pulse</button><button data-style="bolt" aria-pressed="false">Lightning</button>
+        </div>
+        <button id="pin" aria-pressed="false">Compare from here</button>
+        <button id="feed">Cut the feed</button>
+        <button id="pause">Pause light</button>
+      </div>
+    </div>
+    <div class="chart main" data-key="demand"></div>
+    <section class="sources" aria-label="Where the power came from"></section>
+    <div class="foot">
+      <p id="status" role="status"></p>
+      <details><summary>Show the numbers as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Readings"><table></table></div></details>
+    </div>
+  </main>
+  <script>
+    const LIGHT = {
+      travel: 5200,       // ms for the light to cross the large chart
+      travelSmall: 2800,  // ms for a small one
+      rest: 1800,         // ms of stillness between turns
+      tail: 120,          // px of light behind the head
+      lantern: 150,       // px radius lit up under the line
+      jitter: [3.5, 11],   // px a bolt strays from the line, calm stretch to steep stretch
+      reforge: 80,        // ms between new bolt shapes
+    };
+    const TOP = { demand: 5, other: 3 };  // MW. The three sources share one scale, so heights compare
+    const SERIES = [
+      { key: 'demand', name: 'Demand', color: '217,138,16', glow: '255,205,110' },
+      { key: 'wind', name: 'Wind', color: '18,165,148', glow: '120,240,222' },
+      { key: 'tide', name: 'Tide', color: '100,136,240', glow: '170,195,255' },
+      { key: 'diesel', name: 'Diesel', color: '221,95,88', glow: '255,165,155' },
+    ];
+
+    /* ---------- made-up data: 24 hours, every 15 minutes, ending 18:45 ---------- */
+    const N = 97, START = 18.75;
+    const bump = (h, at, w) => Math.exp(-(((h - at) / w) ** 2));
+    const wave = (i, s) => Math.sin(i * .9 + s) * .5 + Math.sin(i * .37 + s * 2) * .35 + Math.sin(i * 2.3 + s * 5) * .3;
+    const data = { wind: [], tide: [], diesel: [], demand: [] };
+    for (let i = 0; i < N; i++) {
+      const h = (START + i / 4) % 24, round = (v) => Math.round(v * 100) / 100;
+      const wind = round(.62 + .3 * Math.sin(i / 13 + 1) + .1 * wave(i, 1) - .5 * bump(h, 14.6, .9));
+      const tide = round(.72 * Math.abs(Math.sin((i / 4 + 1.6) * Math.PI / 6.2)) ** .8);
+      const want = 1.75 + 1 * bump(h, 8, 1.5) + .75 * bump(h, 12.8, 1.6) + 2.15 * bump(h, 18.4, 2) + .7 * bump(h, 16.25, .3) + .08 * wave(i, 3);
+      const diesel = round(Math.max(.08, want - wind - tide));
+      data.wind.push(wind); data.tide.push(tide); data.diesel.push(diesel); data.demand.push(round(wind + tide + diesel));
+    }
+    const clock = (i) => { const m = Math.round(START * 60 + i * 15) % 1440; return `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+    const mw = (v) => v.toFixed(2);
+
+    /* ---------- charts ---------- */
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = (tag, attrs = {}, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; return n; };
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let cursor = null, pinned = null, paused = false, stale = false, style = 'pulse', slow = false;
+
+    class Chart {
+      constructor(el, s) {
+        Object.assign(this, s, { el, values: data[s.key], big: s.key === 'demand', visible: false });
+        el.style.setProperty('--c', `rgb(${s.color})`);
+        this.svg = svg('svg', { 'aria-hidden': 'true' });
+        this.canvas = document.createElement('canvas');
+        this.ctx = this.canvas.getContext('2d');
+        el.append(this.svg, this.canvas);
+        if (this.big) { this.tip = document.createElement('div'); this.tip.className = 'tip'; this.tip.hidden = true; this.tip.setAttribute('aria-hidden', 'true'); el.append(this.tip); }
+        el.tabIndex = 0;
+        for (const [k, v] of Object.entries({ role: 'slider', 'aria-label': `${s.name}, megawatts, last 24 hours`, 'aria-valuemin': 0, 'aria-valuemax': N - 1 })) el.setAttribute(k, v);
+        el.addEventListener('pointermove', (e) => setCursor(this.indexAt(e)));
+        el.addEventListener('pointerdown', (e) => setCursor(this.indexAt(e)));
+        el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') setCursor(null, this); });
+        el.addEventListener('blur', () => setCursor(null, this));
+        el.addEventListener('focus', () => { if (el.matches(':focus-visible')) setCursor(cursor ?? N - 1); });
+        el.addEventListener('click', (e) => { if (e.pointerType === 'mouse') togglePin(); });
+        el.addEventListener('keydown', (e) => {
+          const at = cursor ?? N - 1;
+          const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, PageDown: at - 4, PageUp: at + 4, Home: 0, End: N - 1 }[e.key];
+          if (to !== undefined) setCursor(Math.max(0, Math.min(N - 1, to)));
+          else if (e.key === ' ') togglePin();
+          else if (e.key === 'Escape') { pinned = null; setCursor(null, this); }
+          else return;
+          e.preventDefault();
+        });
+        new ResizeObserver(() => this.layout()).observe(el);
+        new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; baton.wake(); }).observe(el);
+      }
+      indexAt(e) {
+        const x = e.clientX - this.el.getBoundingClientRect().left;
+        return Math.max(0, Math.min(N - 1, Math.round((x - this.x0) / (this.x1 - this.x0) * (N - 1))));
+      }
+      layout() {
+        const w = this.w = this.el.clientWidth, h = this.h = this.el.clientHeight;
+        const max = this.big ? TOP.demand : TOP.other;
+        this.x0 = this.big ? 34 : 0; this.x1 = w - 12; this.y0 = h - 26; const y1 = this.big ? 30 : 12;
+        const Y = (v) => this.y0 - (v / max) * (this.y0 - y1), X = (i) => this.x0 + i / (N - 1) * (this.x1 - this.x0);
+        this.pts = this.values.map((v, i) => [X(i), Y(v)]);
+        const line = 'M' + this.pts.map((p) => p.map((n) => n.toFixed(1)).join()).join('L');
+        const area = `${line}L${this.x1},${this.y0}L${this.x0},${this.y0}Z`;
+        this.area = new Path2D(area);
+
+        // How steep each stretch is, 0 to 1. The bolt crackles where the data jumped.
+        const step = this.values.map((v, i) => Math.abs(v - (this.values[i - 1] ?? v)));
+        const smooth = step.map((_, i) => (step[i - 1] ?? 0) + step[i] + (step[i + 1] ?? 0)), top = Math.max(...smooth);
+        this.steep = smooth.map((v) => v / top);
+
+        const g = this.svg; g.replaceChildren(); g.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const grad = svg('linearGradient', { id: `fade-${this.key}`, x1: 0, x2: 0, y1: 0, y2: 1 });
+        for (const [o, a] of [[0, .34], [.55, .1], [1, 0]]) grad.append(svg('stop', { offset: o, 'stop-color': `rgb(${this.color})`, 'stop-opacity': a }));
+        g.append(grad);
+        for (let v = 0; v <= max; v += this.big ? 1 : max) {
+          const y = Math.round(Y(v));
+          g.append(svg('line', { class: 'grid', x1: this.x0, x2: this.x1, y1: y, y2: y }));
+          if (this.big) g.append(svg('text', { x: 0, y: y + 4 }, String(v)));
+        }
+        for (let i = 5; i < N; i += w < 560 ? 24 : 12) g.append(svg('text', { x: X(i), y: h - 6, 'text-anchor': 'middle' }, clock(i)));
+        this.band = g.appendChild(svg('rect', { class: 'span', y: y1, height: this.y0 - y1, visibility: 'hidden' }));
+        g.append(svg('path', { d: area, fill: `url(#fade-${this.key})` }), svg('path', { class: 'line', d: line }));
+        if (this.big) {
+          const hi = this.values.indexOf(Math.max(...this.values)), [x, y] = this.pts[hi];
+          if (hi < N * .85) g.append(svg('text', { class: 'mark', x: x - 10, y: y - 10, 'text-anchor': 'end' }, `Peak ${mw(this.values[hi])} at ${clock(hi)}`));
+        }
+        this.cross = g.appendChild(svg('line', { class: 'cross', y1, y2: this.y0, visibility: 'hidden' }));
+        this.from = g.appendChild(svg('circle', { class: 'end', r: 5, visibility: 'hidden' }));
+        g.append(svg('circle', { class: 'end', cx: this.pts[N - 1][0], cy: this.pts[N - 1][1], r: 5 }));
+
+        this.dpr = Math.min(slow ? 1 : 2, devicePixelRatio || 1);
+        this.canvas.width = w * this.dpr; this.canvas.height = h * this.dpr; this.dirty = null;
+        this.read();
+      }
+      at(x) { // point on the line above any x
+        const f = Math.max(0, Math.min(N - 1.001, (x - this.x0) / (this.x1 - this.x0) * (N - 1))), i = f | 0, t = f - i;
+        return [x, this.pts[i][1] * (1 - t) + this.pts[i + 1][1] * t, this.steep[Math.round(f)]];
+      }
+      clear() {
+        if (this.dirty) this.ctx.clearRect(...this.dirty);
+        this.dirty = null;
+      }
+      // The light sits on top of the drawn line and never replaces it.
+      light(x, { tail = LIGHT.tail, power = 1, ring = 0 } = {}) {
+        const c = this.ctx; c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.clear();
+        const [, y] = this.at(x), R = this.big ? LIGHT.lantern : LIGHT.lantern * .6, glow = `rgba(${this.glow},`;
+        const pad = Math.max(R, tail) + 12;
+        this.dirty = [x - pad, 0, pad * 2, this.h];
+
+        c.save(); c.clip(this.area);                         // 1. light up the ground under the line
+        const g = c.createRadialGradient(x, y, 0, x, y, R);
+        g.addColorStop(0, `${glow}${.5 * power})`); g.addColorStop(.4, `${glow}${.16 * power})`); g.addColorStop(1, `${glow}0)`);
+        c.fillStyle = g; c.fillRect(x - R, 0, R * 2, this.h); c.restore();
+
+        c.lineCap = c.lineJoin = 'round';
+        const bolt = style === 'bolt' && tail > 0, from = Math.max(this.x0, x - tail);
+        if (tail > 0 && x > from) {                          // 2. the tail, following the true line
+          const seg = 5;
+          for (let a = from; a < x; a += seg) {
+            const b = Math.min(x, a + seg), k = (b - (x - tail)) / tail;
+            c.strokeStyle = `${glow}${k ** 1.6 * power * (bolt ? .5 : 1)})`; c.lineWidth = 2 + 2.5 * k;
+            c.beginPath(); c.moveTo(...this.at(a).slice(0, 2)); c.lineTo(...this.at(b).slice(0, 2)); c.stroke();
+          }
+          if (bolt) this.bolt(from, x, tail, power);
+        }
+        const r = bolt ? 16 : 24, h = c.createRadialGradient(x, y, 0, x, y, r);   // 3. the head
+        h.addColorStop(0, `rgba(255,255,255,${.95 * power})`); h.addColorStop(.14, `rgba(255,255,255,${.9 * power})`);
+        h.addColorStop(.22, `${glow}${.6 * power})`); h.addColorStop(1, `${glow}0)`);
+        c.fillStyle = h; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+        if (ring) { c.strokeStyle = `${glow}${1 - ring})`; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 6 + ring * 22, 0, 7); c.stroke(); }
+      }
+      bolt(from, x, tail, power) {
+        const c = this.ctx, now = performance.now();
+        if (!this.seeds || now - this.forged > LIGHT.reforge) { this.forged = now; this.seeds = Array.from({ length: 64 }, () => Math.random() * 2 - 1); }
+        const [lo, hi] = LIGHT.jitter, seeds = this.seeds;
+        for (const [pass, width, alpha] of [[0, 9, .2], [0, 2.2, 1], [1, 1.2, .75]]) {
+          c.strokeStyle = pass ? `rgba(${this.glow},${alpha * power})` : `rgba(255,255,255,${alpha * power})`; c.lineWidth = width;
+          c.beginPath();
+          let n = pass * 24;
+          for (let a = Math.max(from, x - tail); a < x; a += 7 + 7 * Math.abs(seeds[n % 64])) {
+            const [, y, steep] = this.at(a), k = Math.sin(Math.PI * Math.min(1, (a - x + tail) / tail)); // pinned at both ends
+            c.lineTo(a, y + seeds[++n % 64] * (lo + (hi - lo) * steep) * (.35 + k) * (pass ? 1.5 : 1));
+          }
+          c.lineTo(...this.at(x).slice(0, 2)); c.stroke();
+        }
+        const a = x - tail * .3, [, y, steep] = this.at(a);  // a side fork, only where the data jumped
+        if (steep > .45) {
+          c.strokeStyle = `rgba(255,255,255,${.6 * power})`; c.lineWidth = 1; c.beginPath(); c.moveTo(a, y);
+          for (let i = 1; i < 5; i++) c.lineTo(a + i * 7, y - i * 6 * Math.sign(seeds[9] || 1) + seeds[i] * 5);
+          c.stroke();
+        }
+      }
+      read() { // reading position: crosshair, parked light and words
+        if (!this.pts) return;
+        const i = cursor, on = i !== null, v = this.values[i ?? N - 1];
+        this.cross.setAttribute('visibility', on ? 'visible' : 'hidden');
+        const cmp = pinned !== null;
+        for (const n of [this.from, this.band]) n.setAttribute('visibility', cmp ? 'visible' : 'hidden');
+        if (cmp) {
+          const [px, py] = this.pts[pinned], to = this.pts[i ?? N - 1][0];
+          this.from.setAttribute('cx', px); this.from.setAttribute('cy', py);
+          this.band.setAttribute('x', Math.min(px, to)); this.band.setAttribute('width', Math.abs(to - px));
+        }
+        const d = cmp ? v - this.values[pinned] : 0, diff = cmp ? `${d < 0 ? '−' : '+'}${mw(Math.abs(d))} since ${clock(pinned)}` : '';
+        this.el.setAttribute('aria-valuenow', i ?? N - 1);
+        this.el.setAttribute('aria-valuetext', `${clock(i ?? N - 1)}, ${mw(v)} megawatts${cmp ? ', ' + diff : ''}`);
+        if (this.out) { this.out.firstChild.textContent = mw(v); this.out.lastChild.textContent = ` MW at ${clock(i ?? N - 1)}`; }
+        if (on) {
+          const [x, y] = this.pts[i];
+          this.cross.setAttribute('x1', x); this.cross.setAttribute('x2', x);
+          this.light(x, { tail: 0 });
+        }
+        if (this.tip) {
+          this.tip.hidden = !on;
+          if (on) {
+            const b = document.createElement('b'); b.textContent = `${mw(v)} MW`;
+            this.tip.replaceChildren(b, clock(i), ...(cmp ? [document.createElement('br'), diff] : []));
+            const [x, y] = this.pts[i], tw = this.tip.offsetWidth, th = this.tip.offsetHeight;
+            const left = x + 18 + tw > this.w ? x - 18 - tw : x + 18;
+            this.tip.style.transform = `translate(${Math.max(0, left)}px, ${Math.max(0, Math.min(this.y0 - th, y - th - 14))}px)`;
+          }
+        }
+      }
+    }
+
+    /* ---------- one light for the whole page, handed from chart to chart ---------- */
+    const baton = {
+      turn: -1, frame: 0, timer: 0,
+      wake() { if (!this.frame && !this.timer) this.next(0); },
+      stop() { cancelAnimationFrame(this.frame); clearTimeout(this.timer); this.frame = this.timer = 0; charts.forEach((c) => c.clear()); },
+      next(wait = LIGHT.rest) {
+        clearTimeout(this.timer); this.timer = 0;
+        if (still.matches || paused || stale || document.hidden || cursor !== null || !charts.some((c) => c.visible && c.pts)) return;
+        this.timer = setTimeout(() => {
+          this.timer = 0;
+          for (let i = 1; i <= charts.length; i++) {
+            const c = charts[(this.turn + i + charts.length) % charts.length];
+            if (c.visible && c.pts) return this.run(c, c.x0);
+          }
+        }, wait);
+      },
+      run(chart, from) {
+        this.turn = charts.indexOf(chart);
+        const ms = chart.big ? LIGHT.travel : LIGHT.travelSmall;
+        let last = performance.now(), x = from, after = 0, sum = 0, count = 0;
+        const step = (now) => {
+          const dt = Math.min(50, now - last); last = now;
+          if (!chart.visible) { chart.clear(); this.frame = 0; return this.next(); }
+          if (!slow && (sum += dt, ++count === 40)) { if (sum / count > 26) { slow = true; charts.forEach((c) => c.layout()); } sum = count = 0; }
+          x = Math.min(chart.x1, x + dt / ms * (chart.x1 - chart.x0));   // even speed along time, not along the curve
+          if (x >= chart.x1) after += dt / 900;
+          if (after >= 1) { chart.clear(); this.frame = 0; return this.next(); }
+          const fadeIn = Math.min(1, (x - from) / 60);
+          chart.light(x, { tail: Math.min(x - from, LIGHT.tail, (chart.x1 - chart.x0) * .14) * (1 - after), power: fadeIn * (1 - after), ring: after });
+          this.frame = requestAnimationFrame(step);
+        };
+        this.frame = requestAnimationFrame(step);
+      },
+    };
+
+    function setCursor(i, left) {
+      const was = cursor; cursor = i;
+      if (was === null && i === null) return;
+      if (was === null) baton.stop();
+      charts.forEach((c) => c.read());
+      if (i === null) {   // the reader lets go: the light runs on from where it was
+        baton.stop();
+        if (left && was < N - 1 && !still.matches && !paused && !stale) baton.run(left, left.pts[was][0]); else baton.next();
+      }
+    }
+    function togglePin() {
+      pinned = pinned === null ? cursor ?? N - 1 : null;
+      pin.setAttribute('aria-pressed', pinned !== null);
+      pin.textContent = pinned === null ? 'Compare from here' : `Comparing from ${clock(pinned)}`;
+      charts.forEach((c) => c.read());
+    }
+
+    const sources = document.querySelector('.sources');
+    const charts = SERIES.map((s) => {
+      if (s.key === 'demand') return new Chart(document.querySelector('.main'), s);
+      const box = document.createElement('div'), head = document.createElement('header'), h = document.createElement('h2'), out = document.createElement('p'), el = document.createElement('div');
+      h.textContent = s.name; out.className = 'read'; out.append(document.createElement('b'), ''); el.className = 'chart'; box.style.setProperty('--c', `rgb(${s.color})`);
+      out.append(document.createTextNode('')); head.append(h, out); box.append(head, el); sources.append(box);
+      const chart = new Chart(el, s); chart.out = out; return chart;
+    });
+
+    const pin = document.getElementById('pin'), pauseBtn = document.getElementById('pause'), feed = document.getElementById('feed'), status = document.getElementById('status');
+    document.getElementById('now').textContent = mw(data.demand[N - 1]);
+    pin.onpointerdown = (e) => e.preventDefault();   // keep the reading position while pressing the button
+    pin.onclick = togglePin;
+    pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? 'Run light' : 'Pause light'; baton.stop(); baton.next(0); };
+    feed.onclick = () => { stale = !stale; say(); baton.stop(); baton.next(0); };
+    document.querySelectorAll('[data-style]').forEach((b) => b.onclick = () => {
+      style = b.dataset.style;
+      document.querySelectorAll('[data-style]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+      if (cursor === null) { baton.stop(); if (!paused && !stale) baton.run(charts[0], charts[0].x0); }
+    });
+    function say() {
+      document.body.classList.toggle('stale', stale);
+      feed.textContent = stale ? 'Restore the feed' : 'Cut the feed';
+      status.textContent = stale ? 'Feed lost. These are the last readings received, at 18:45. The light stays off until new ones arrive.'
+        : 'Feed live, a reading every 15 minutes. One light visits each chart in turn, and only while the feed is live. Point at any chart to take hold of it.';
+    }
+    say();
+    document.addEventListener('visibilitychange', () => { baton.stop(); baton.next(); });
+    still.addEventListener('change', () => { baton.stop(); baton.next(); });
+
+    const table = document.querySelector('table'), row = (cells, tag) => { const tr = document.createElement('tr'); cells.forEach((c, i) => { const n = document.createElement(i && tag === 'td' ? 'td' : 'th'); n.scope = tag === 'td' ? 'row' : 'col'; n.textContent = c; tr.append(n); }); return tr; };
+    table.createTHead().append(row(['Time', ...SERIES.map((s) => `${s.name}, MW`)], 'th'));
+    table.createTBody().append(...data.demand.map((_, i) => row([clock(i), ...SERIES.map((s) => mw(data[s.key][i]))], 'td')));
+  </script>
+</body>
+</html>

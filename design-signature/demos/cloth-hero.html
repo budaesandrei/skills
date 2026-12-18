@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloth hero</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --wall: #2a2b2e;
+    --wall-line: rgba(255,255,255,.07);
+    --cream: #ece6da;
+    --text: #e9e5dc;
+    --muted: #9c9a94;
+    --rust: #c4552c;
+    --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--wall); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  .demo-note { font-size: 13px; color: var(--muted); padding: 10px 24px; border-bottom: 1px solid var(--wall-line); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; background: #232427; }
+  .demo-note strong { color: var(--text); font-weight: 600; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; max-width: 1180px; margin: 0 auto; padding: 22px 24px 0; }
+  .logo { font-family: var(--serif); font-size: 20px; color: var(--text); text-decoration: none; letter-spacing: -.01em; }
+  .logo i { color: var(--rust); font-style: normal; }
+  .links { display: flex; gap: 28px; font-size: 14px; }
+  .links a { color: var(--muted); text-decoration: none; }
+  .links a:hover { color: var(--text); }
+  .status { font: 12px/1 var(--mono); color: var(--muted); border: 1px solid var(--wall-line); padding: 8px 11px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #79b37a; }
+
+  .stage { position: relative; width: 100%; height: 640px; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  .rod { position: absolute; height: 7px; border-radius: 4px; background: linear-gradient(#8d7a5e, #5b4b36 60%, #3e3326); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  .rod::before, .rod::after { content: ""; position: absolute; top: -3px; width: 13px; height: 13px; border-radius: 50%; background: #6b5940; }
+  .rod::before { left: -9px; } .rod::after { right: -9px; }
+  .grab { position: absolute; cursor: grab; touch-action: none; }
+  .grab.dragging { cursor: grabbing; }
+  .fallback { display: none; position: absolute; background: var(--cream); color: #1d2330; font-family: var(--serif); padding: 6%; font-size: clamp(30px, 6vw, 76px); line-height: 1.02; margin: 0; }
+  .no-gl .fallback { display: block; }
+
+  .below { max-width: 1180px; margin: 0 auto; padding: 0 24px 72px; display: flex; gap: 32px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+  .below p { margin: 0; max-width: 520px; color: var(--muted); font-size: 17px; line-height: 1.6; }
+  .below p b { color: var(--text); font-weight: 500; }
+  .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { font: 600 15px var(--sans); border-radius: 10px; padding: 14px 20px; text-decoration: none; display: inline-flex; gap: 10px; align-items: center; }
+  .btn-primary { background: var(--cream); color: #1d2330; }
+  .btn-primary:hover { background: #fff; }
+  .btn-ghost { color: var(--text); border: 1px solid rgba(255,255,255,.18); }
+  .btn-ghost:hover { border-color: rgba(255,255,255,.4); }
+  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }
+
+  .clients { border-top: 1px solid var(--wall-line); max-width: 1180px; margin: 0 auto; padding: 20px 24px 40px; display: flex; gap: 36px; flex-wrap: wrap; font: 13px var(--mono); color: #77756f; }
+  .clients span:first-child { color: var(--muted); }
+
+  @media (max-width: 720px) {
+    .links { display: none; }
+    .below p { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="demo-note"><strong>Cloth hero</strong><span>Drag and fling the fabric; let go. Brush across it to push it back.</span></div>
+
+<nav>
+  <a class="logo" href="#">Ines Varga<i>.</i></a>
+  <div class="links"><a href="#">Work</a><a href="#">Journal</a><a href="#">About</a></div>
+  <span class="status">Booking Feb 2027</span>
+</nav>
+
+<main>
+  <section class="hero" aria-labelledby="headline">
+    <div class="stage" id="stage">
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <div class="rod" id="rod" aria-hidden="true"></div>
+      <div class="grab" id="grab" aria-hidden="true"></div>
+      <h1 class="sr-only" id="headline">Ines Varga: interfaces with weight, grain and give.</h1>
+      <p class="fallback" id="fallback" aria-hidden="true">Interfaces with <i>weight, grain</i> and <i>give.</i></p>
+    </div>
+    <div class="below">
+      <p><b>Interface and motion designer in Lisbon.</b> Ten years making products feel physical: banking apps, design tools and one very small synthesizer.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="#work">Selected work</a>
+        <a class="btn btn-ghost" href="mailto:hello@inesvarga.example">hello@inesvarga.example</a>
+      </div>
+    </div>
+  </section>
+  <div class="clients" id="work"><span>Worked with</span><span>Halcyon Bank</span><span>Ferro Tools</span><span>Ostra Audio</span><span>Mapa Transit</span></div>
+</main>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('gl');
+  const rod = document.getElementById('rod');
+  const grabEl = document.getElementById('grab');
+  const fallback = document.getElementById('fallback');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+
+  // layout ------------------------------------------------------------------
+  let W, H, cw, ch, left, top, dpr;
+  const F = 2200, WALL = -90;            // focal length and wall depth, in CSS px
+  function measure() {
+    W = stage.clientWidth;
+    const narrow = W < 640;
+    cw = Math.min(1000, W - (narrow ? 56 : 96));
+    ch = Math.round(cw * (narrow ? .95 : .5));
+    top = 64; left = Math.round((W - cw) / 2);
+    H = top + ch + (narrow ? 70 : 96);
+    stage.style.height = H + 'px';
+    Object.assign(rod.style, { left: left - 14 + 'px', top: top - 6 + 'px', width: cw + 28 + 'px' });
+    Object.assign(grabEl.style, { left: left + 'px', top: top + 'px', width: cw + 'px', height: ch + 'px' });
+    Object.assign(fallback.style, { left: left + 'px', top: top + 'px', width: cw + 'px', height: ch + 'px' });
+  }
+  measure();
+  if (!gl) { document.body.classList.add('no-gl'); return; }
+
+  // texture: the printed fabric ----------------------------------------------
+  function weaveTile() {
+    const t = document.createElement('canvas'); t.width = t.height = 256;
+    const c = t.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 256);
+    let s = 7;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let y = 0; y < 256; y += 2) { c.fillStyle = `rgba(70,55,30,${.03 + rnd() * .07})`; c.fillRect(0, y, 256, 1); }
+    for (let x = 0; x < 256; x += 2) { c.fillStyle = `rgba(70,55,30,${.02 + rnd() * .06})`; c.fillRect(x, 0, 1, 256); }
+    for (let k = 0; k < 40; k++) { // slubs: short thicker threads that make it read as linen
+      c.fillStyle = `rgba(80,60,35,${.03 + rnd() * .04})`;
+      if (rnd() < .5) c.fillRect(rnd() * 256, (rnd() * 128 | 0) * 2, 10 + rnd() * 40, 1.5);
+      else c.fillRect((rnd() * 128 | 0) * 2, rnd() * 256, 1.5, 10 + rnd() * 40);
+    }
+    return t;
+  }
+  function printTexture() {
+    const TW = 2048, TH = Math.round(TW * ch / cw);
+    const t = document.createElement('canvas'); t.width = TW; t.height = TH;
+    const c = t.getContext('2d');
+    c.fillStyle = '#f1ebdf'; c.fillRect(0, 0, TW, TH);
+    const pad = TW * .07, ink = '#1d2330';
+    // small print along the top
+    c.fillStyle = ink; c.textBaseline = 'alphabetic';
+    const small = TW * .019;
+    c.font = `600 ${small}px ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace`;
+    c.fillText('INES VARGA  /  INTERFACE + MOTION', pad, pad + small);
+    c.textAlign = 'right'; c.fillText('Nº 07', TW - pad, pad + small); c.textAlign = 'left';
+    c.fillRect(pad, pad + small * 1.9, TW - pad * 2, 3);
+    // headline, word by word so the italics can mix in
+    const words = [['Interfaces', 0], ['with', 0], ['weight,', 1], ['grain', 1], ['and', 0], ['give.', 1]];
+    const maxW = TW - pad * 2, maxH = TH - pad * 2 - small * 9;
+    let size = TW * .13, lines;
+    const fontOf = (it, sz) => `${it ? 'italic ' : ''}400 ${sz}px "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`;
+    for (;;) {
+      lines = [[]]; let x = 0;
+      for (const [w, it] of words) {
+        c.font = fontOf(it, size);
+        const ww = c.measureText(w).width, sp = c.measureText(' ').width;
+        if (x && x + ww > maxW) { lines.push([]); x = 0; }
+        lines[lines.length - 1].push([w, it, x]); x += ww + sp;
+      }
+      if (lines.length * size * 1.02 <= maxH || size < 40) break;
+      size *= .94;
+    }
+    let y = pad + small * 4 + size * .9;
+    for (const line of lines) {
+      for (const [w, it, x] of line) { c.font = fontOf(it, size); c.fillText(w, pad + x, y); }
+      y += size * 1.02;
+    }
+    // footer line and a rust stamp
+    c.font = `500 ${small}px ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace`;
+    c.fillText('LISBON  ·  SINCE 2016', pad, TH - pad);
+    c.fillStyle = '#c4552c';
+    c.beginPath(); c.arc(TW - pad - small * .7, TH - pad - small * .35, small * .7, 0, 7); c.fill();
+    // stitched hem
+    c.strokeStyle = 'rgba(29,35,48,.35)'; c.lineWidth = 3; c.setLineDash([14, 10]);
+    c.strokeRect(TW * .018, TW * .018, TW - TW * .036, TH - TW * .036);
+    // weave on top, multiplied, so the ink sits in the threads
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = c.createPattern(weaveTile(), 'repeat'); c.fillRect(0, 0, TW, TH);
+    return t;
+  }
+
+  // shaders ---------------------------------------------------------------
+  const VS = `#version 300 es
+  in vec3 aPos; in vec3 aNor; in vec2 aUv;
+  uniform vec2 uHalf; uniform float uF; uniform float uShadow;
+  out vec3 vNor; out vec2 vUv; out float vZ;
+  void main() {
+    vec3 p = aPos; vZ = p.z; vNor = aNor; vUv = aUv;
+    float depth;
+    if (uShadow > .5) { p.xy += vec2(.1, .17) * (p.z - ${WALL.toFixed(1)}); p.z = ${WALL.toFixed(1)}; depth = .9; }
+    else depth = -p.z / 2000.;
+    vec2 s = p.xy * uF / (uF - p.z);
+    gl_Position = vec4(s.x / uHalf.x, -s.y / uHalf.y, depth, 1.);
+  }`;
+  const FS = `#version 300 es
+  precision highp float;
+  in vec3 vNor; in vec2 vUv; in float vZ;
+  uniform sampler2D uTex; uniform float uShadow;
+  out vec4 o;
+  void main() {
+    if (uShadow > .5) {
+      float lift = clamp((vZ - ${WALL.toFixed(1)}) / 400., 0., 1.);
+      vec2 e = min(vUv, 1. - vUv);
+      float soft = .006 + lift * .05;   // the penumbra widens as the fabric lifts off the wall
+      float a = smoothstep(0., soft, e.x) * smoothstep(0., soft, e.y);
+      o = vec4(0., 0., 0., a * (.6 - .3 * lift));
+      return;
+    }
+    vec3 n = normalize(vNor);
+    vec3 tex = texture(uTex, vUv).rgb;
+    if (!gl_FrontFacing) { n = -n; tex = mix(vec3(.9, .87, .81), tex, .12); }
+    vec3 L = normalize(vec3(-.35, -.55, .76));
+    float d = dot(n, L);
+    float wrap = clamp(d * .62 + .38, 0., 1.);
+    vec3 H = normalize(L + vec3(0., 0., 1.));
+    float sheen = pow(max(dot(n, H), 0.), 18.) * .07;
+    float fold = mix(.72, 1., smoothstep(.2, .95, n.z));
+    vec3 c = tex * (.3 + .78 * wrap) * fold + sheen;
+    o = vec4(c, 1.);
+  }`;
+  function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+  gl.useProgram(prog);
+  const U = n => gl.getUniformLocation(prog, n);
+  const uHalf = U('uHalf'), uF = U('uF'), uShadow = U('uShadow');
+  gl.uniform1f(uF, F); gl.uniform1i(U('uTex'), 0);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const dynBuf = gl.createBuffer(), uvBuf = gl.createBuffer(), idxBuf = gl.createBuffer();
+  const aPos = gl.getAttribLocation(prog, 'aPos'), aNor = gl.getAttribLocation(prog, 'aNor'), aUv = gl.getAttribLocation(prog, 'aUv');
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
+  gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(aNor); gl.vertexAttribPointer(aNor, 3, gl.FLOAT, false, 24, 12);
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+  gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture();
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0, 0, 0, 0);
+
+  // simulation --------------------------------------------------------------
+  let P, nStruct, cols, rows, N, px, py, pz, ox, oy, oz, im, sx, sy, buf, cA, cB, cR, cK, nIdx;
+  function build() {
+    cols = W < 640 ? 22 : 40;
+    rows = Math.max(8, Math.round((cols - 1) * ch / cw) + 1);
+    N = cols * rows;
+    px = new Float32Array(N); py = new Float32Array(N); pz = new Float32Array(N);
+    ox = new Float32Array(N); oy = new Float32Array(N); oz = new Float32Array(N);
+    im = new Float32Array(N); sx = new Float32Array(N); sy = new Float32Array(N);
+    buf = new Float32Array(N * 6);
+    const uv = new Float32Array(N * 2);
+    P = { px, py, pz, ox, oy, oz, im, sx, sy, N, cols, rows };
+    const x0 = left - W / 2, y0 = top - H / 2;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const k = j * cols + i;
+      px[k] = ox[k] = x0 + cw * i / (cols - 1);
+      py[k] = oy[k] = y0 + ch * j / (rows - 1);
+      pz[k] = oz[k] = 0;
+      im[k] = j === 0 ? 0 : 1;
+      uv[k * 2] = i / (cols - 1); uv[k * 2 + 1] = j / (rows - 1);
+    }
+    const A = [], B = [], K = [];
+    const add = (a, b, k) => { A.push(a); B.push(b); K.push(k); };
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const k = j * cols + i;
+      if (i < cols - 1) add(k, k + 1, 1);
+      if (j < rows - 1) add(k, k + cols, 1);
+    }
+    // woven fabric barely resists shear, so no diagonal springs; soft bending makes it drape rather than crease like paper
+    nStruct = A.length;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const k = j * cols + i;
+      if (i < cols - 2) add(k, k + 2, .4);
+      if (j < rows - 2) add(k, k + cols * 2, .4);
+    }
+    cA = Int32Array.from(A); cB = Int32Array.from(B); cK = Float32Array.from(K);
+    cR = new Float32Array(A.length);
+    for (let c = 0; c < A.length; c++) cR[c] = Math.hypot(px[cB[c]] - px[cA[c]], py[cB[c]] - py[cA[c]]);
+    Object.assign(P, { cA, cB, cR, cK, nStruct });
+    const idx = [];
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+      const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    nIdx = idx.length;
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferData(gl.ARRAY_BUFFER, buf.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, printTexture());
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  }
+
+  // quality levels: step down when frames run slow, never back up
+  const LEVELS = [{ it: 8, dpr: 2 }, { it: 6, dpr: 1.5 }, { it: 4, dpr: 1 }];
+  let level = 0, slow = 0, seen = 0;
+  function size() {
+    dpr = Math.min(LEVELS[level].dpr, devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(uHalf, W / 2, H / 2);
+  }
+
+  const ptr = { x: 0, y: 0, sx: 0, sy: 0, vx: 0, vy: 0, in: false, t: 0 };
+  let grab = null;          // { k, ws: [[index, weight]...], z }
+  let wind = reduce ? 0 : 1, lastInput = performance.now(), prevDt = 1 / 60;
+
+  // kept small and monomorphic so the engine optimises it hard
+  function solve(px, py, pz, im, cA, cB, cR, cK, end) {
+    for (let c = 0; c < end; c++) {
+      const a = cA[c], b = cB[c], ia = im[a], ib = im[b], s = ia + ib;
+      if (s === 0) continue;
+      const dx = px[b] - px[a], dy = py[b] - py[a], dz = pz[b] - pz[a];
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+      const f = (d - cR[c]) / d * cK[c] / s;
+      px[a] += dx * f * ia; py[a] += dy * f * ia; pz[a] += dz * f * ia;
+      px[b] -= dx * f * ib; py[b] -= dy * f * ib; pz[b] -= dz * f * ib;
+    }
+  }
+
+  function step(dt, now) {
+    // hot loops read locals rather than closure variables
+    const px = P.px, py = P.py, pz = P.pz, ox = P.ox, oy = P.oy, oz = P.oz, im = P.im, sx = P.sx, sy = P.sy, cA = P.cA, cB = P.cB, cR = P.cR, cK = P.cK, nS = P.nStruct, N = P.N, cols = P.cols, rows = P.rows;
+    const t = now / 1000, damp = .99, r = dt / prevDt;
+    prevDt = dt;
+    // a draught: strong on load, a faint breath after, gone when nobody has touched it for a while
+    const quiet = (now - lastInput) / 1000;
+    const breath = quiet > 25 ? Math.max(0, 1 - (quiet - 25) / 3) : 1;
+    wind = Math.max(wind * Math.pow(.25, dt), 0);
+    const amp = (3600 * wind + 12 * breath) * Math.min(1, cw / 900);   // px/s²; a narrow sheet catches less air
+    const g = 1500 * dt * dt;
+    for (let k = 0; k < N; k++) {
+      if (!im[k]) continue;
+      const x = px[k], y = py[k], z = pz[k];
+      const fall = (k / cols | 0) / (rows - 1);
+      const az = amp * fall * (Math.sin(t * .9 + x * .004) + .6 * Math.sin(t * 1.7 - y * .007 + x * .002));
+      px[k] += (x - ox[k]) * damp * r;
+      py[k] += (y - oy[k]) * damp * r + g;
+      pz[k] += (z - oz[k]) * damp * r + az * dt * dt;
+      ox[k] = x; oy[k] = y; oz[k] = z;
+    }
+    // the pointer as a soft force: brushing pushes the fabric back toward the wall
+    const sp = Math.hypot(ptr.vx, ptr.vy);
+    if (ptr.in && !grab && sp > 20) {
+      const R = W < 640 ? 70 : 110, R2 = R * R, push = Math.min(sp, 2500) * .0045;
+      for (let k = cols; k < N; k++) {
+        const dx = sx[k] - ptr.sx, dy = sy[k] - ptr.sy, d2 = dx * dx + dy * dy;
+        if (d2 > R2) continue;
+        const w = 1 - Math.sqrt(d2) / R, ww = w * w;
+        pz[k] -= ww * push;
+        px[k] += ptr.vx * ww * .0016; py[k] += ptr.vy * ww * .0016;
+      }
+    }
+    if (grab) {
+      const k0 = grab.k, s = F / (F - pz[k0]);
+      const tx = (ptr.sx - W / 2) / s, ty = (ptr.sy - H / 2) / s;
+      const dx = tx - px[k0], dy = ty - py[k0], dz = grab.z - pz[k0];
+      for (const [k, w] of grab.ws) { px[k] += dx * w; py[k] += dy * w; pz[k] += dz * w * .5; }
+    }
+    // constraints, top to bottom so the pins propagate fast
+    const it = LEVELS[level].it, C = cA.length;
+    for (let n = 0; n < it; n++) {
+      solve(px, py, pz, im, cA, cB, cR, cK, n & 1 ? nS : C);   // bending only every other pass: it is soft anyway
+      if (grab) for (const [k, w] of grab.ws) if (w > .99) { const s = F / (F - pz[k]); px[k] = (ptr.sx - W / 2) / s; py[k] = (ptr.sy - H / 2) / s; }
+    }
+    let e = 0;
+    for (let k = 0; k < N; k++) {
+      if (pz[k] < WALL + 3) { pz[k] = WALL + 3; ox[k] = px[k] - (px[k] - ox[k]) * .5; oy[k] = py[k] - (py[k] - oy[k]) * .5; } // the wall stops it, with friction
+      const s = F / (F - pz[k]);
+      sx[k] = px[k] * s + W / 2; sy[k] = py[k] * s + H / 2;
+      const vx = px[k] - ox[k], vy = py[k] - oy[k], vz = pz[k] - oz[k];
+      e = Math.max(e, vx * vx + vy * vy + vz * vz);
+    }
+    ptr.vx *= .7; ptr.vy *= .7;
+    return e;
+  }
+
+  function draw() {
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const k = j * cols + i, l = i ? k - 1 : k, rr = i < cols - 1 ? k + 1 : k, u = j ? k - cols : k, d = j < rows - 1 ? k + cols : k;
+      const ax = px[rr] - px[l], ay = py[rr] - py[l], az = pz[rr] - pz[l];
+      const bx = px[d] - px[u], by = py[d] - py[u], bz = pz[d] - pz[u];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const m = 1 / (Math.hypot(nx, ny, nz) || 1);
+      const o = k * 6;
+      buf[o] = px[k]; buf[o + 1] = py[k]; buf[o + 2] = pz[k];
+      buf[o + 3] = nx * m; buf[o + 4] = ny * m; buf[o + 5] = nz * m;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.depthFunc(gl.LESS);       // shadow first: overlapping folds share a depth, so they never darken twice
+    gl.uniform1f(uShadow, 1); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
+    gl.uniform1f(uShadow, 0); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // loop: runs only while visible and while something moves -------------------
+  let raf = 0, last = 0, onScreen = true;
+  const deltas = [];
+  function tick(now) {
+    raf = 0;
+    if (!onScreen || document.hidden) { last = 0; return; }
+    const dt = Math.min(1 / 30, Math.max(1 / 240, last ? (now - last) / 1000 : 1 / 60));
+    if (last) adapt(now - last);
+    last = now;
+    ptr.sx += (ptr.x - ptr.sx) * .5; ptr.sy += (ptr.y - ptr.sy) * .5; // a little lag behind the hand
+    const e = step(dt, now);
+    draw();
+    const quiet = now - lastInput;
+    if (!grab && quiet > 29000 && e < 2.5e-3) { last = 0; return; } // settled: stop until touched again
+    raf = requestAnimationFrame(tick);
+  }
+  function adapt(ms) {
+    if (level >= LEVELS.length - 1) return;
+    seen++; if (ms > 21) slow++;
+    if (seen >= 60) {
+      if (slow > 8) { level++; size(); }   // more than one frame in eight dropped: step down for good
+      seen = slow = 0;
+    }
+  }
+  const wake = () => { if (!raf && !reduce) raf = requestAnimationFrame(tick); };
+
+  // input ----------------------------------------------------------------
+  function local(e) { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  addEventListener('pointermove', e => {
+    if (reduce) return;
+    const [x, y] = local(e);
+    const now = performance.now(), dt = Math.max(8, now - ptr.t) / 1000;
+    ptr.vx = ptr.vx * .5 + (x - ptr.x) / dt * .5; ptr.vy = ptr.vy * .5 + (y - ptr.y) / dt * .5;
+    ptr.t = now; ptr.x = x; ptr.y = y;
+    ptr.in = x > left - 80 && x < left + cw + 80 && y > top - 40 && y < H;
+    if (ptr.in || grab) { lastInput = now; wake(); }
+  }, { passive: true });
+  grabEl.addEventListener('pointerdown', e => {
+    if (reduce) return;
+    const [x, y] = local(e);
+    ptr.x = ptr.sx = x; ptr.y = ptr.sy = y; ptr.vx = ptr.vy = 0; ptr.in = true;
+    let best = -1, bd = Infinity;
+    for (let k = cols; k < N; k++) { const d = (sx[k] - x) ** 2 + (sy[k] - y) ** 2; if (d < bd) { bd = d; best = k; } }
+    if (best < 0) return;
+    const bi = best % cols, bj = best / cols | 0, R = 2.6, ws = [];
+    for (let j = Math.max(1, bj - 3); j <= Math.min(rows - 1, bj + 3); j++) for (let i = Math.max(0, bi - 3); i <= Math.min(cols - 1, bi + 3); i++) {
+      const d = Math.hypot(i - bi, j - bj); if (d <= R) ws.push([j * cols + i, d ? Math.pow(1 - d / (R + .4), 2) : 1]);
+    }
+    grab = { k: best, ws, z: 70 };   // lift the pinch toward the viewer
+    grabEl.setPointerCapture(e.pointerId); grabEl.classList.add('dragging');
+    lastInput = performance.now(); wake();
+  });
+  const release = () => { grab = null; grabEl.classList.remove('dragging'); };
+  grabEl.addEventListener('pointerup', release); grabEl.addEventListener('pointercancel', release);
+  addEventListener('blur', release);
+
+  new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; if (onScreen) wake(); }).observe(stage);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  let rt = 0;
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (stage.clientWidth === W) return; measure(); build(); size(); lastInput = performance.now(); reduce ? render0() : wake(); }, 150); });
+
+  function render0() { for (let k = 0; k < N; k++) { sx[k] = px[k] + W / 2; sy[k] = py[k] + H / 2; } draw(); }
+  build(); size(); render0();
+  if (!reduce) wake();
+  else { wind = .5; for (let i = 0; i < 150; i++) step(1 / 60, i * 16.7); draw(); }   // a still, gently draped frame
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: scroll dive, through the centre into the next section</title>
+  <style>
+    :root { --paper: #efece4; --ink: #202020; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--paper); color: var(--ink); font: 18px/1.5 "Segoe UI Variable Display", "Helvetica Neue", Helvetica, sans-serif; overflow-x: clip; }
+    h1, h2 { font-weight: 600; font-size: clamp(2.2rem, 4.6vw, 4.4rem); line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+    p { max-width: 52ch; }
+    .tag { font: 14px/1.4 var(--mono); text-transform: uppercase; }
+    .pause { font: 12px/1 var(--mono); text-transform: uppercase; padding: 12px; border: 0; border-radius: 4px; background: #dedbd2; color: #202020; cursor: pointer; }
+    .pause[aria-pressed="true"]::after { content: "d"; }
+    :focus-visible { outline: 2px solid #c2500a; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+    .stage { min-height: 100svh; display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); }
+    .copy { padding: 8vh 5vw; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
+    .copy .pause { align-self: start; }
+    .art { position: relative; min-height: 80svh; overflow: hidden; background: #202020; }
+    .stage.open .art { background: none; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+    .arrival .inner { min-height: 100svh; padding: 8vh 5vw; display: grid; align-content: center; }
+    .content { display: grid; gap: 24px; }
+    .after { min-height: 100svh; padding: 12vh 5vw; background: #d9d4c7; }
+    @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+
+    /* The dive is an enhancement: narrow screens and reduced motion get two ordinary stacked sections. */
+    @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+      :root { --dive: 200svh; --hold: 120svh; } /* scroll spent diving / spent with section two pinned behind the hole */
+      .track { height: calc(100svh + var(--dive)); margin-bottom: calc(-100svh - var(--hold)); }
+      .stage { position: sticky; top: 0; z-index: 2; height: 100svh; }
+      .stage.open { background: none; pointer-events: none; }
+      .stage.open .copy { visibility: hidden; }
+      .copy { transform: translateX(calc(var(--takeover, 0) * -96px)); opacity: calc(1 - var(--takeover, 0) * 1.5); }
+      .art { position: absolute; inset: 0; clip-path: inset(0 0 0 calc((1 - var(--takeover, 0)) * 50%)); }
+      .arrival { scroll-margin-top: calc(var(--hold) * -1); }
+      .arrival .inner { position: sticky; top: 0; height: 100svh; }
+      .arrival::after { content: ""; display: block; height: var(--hold); }
+      .copy { z-index: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="track">
+      <section class="stage">
+        <div class="copy">
+          <p class="tag">Pattern demo</p>
+          <h1>Scroll to fall in.</h1>
+          <p>The artwork takes over the screen, the camera pushes through its centre, and the next section is already waiting behind it.</p>
+          <button class="pause" type="button" aria-pressed="false">Pause</button>
+        </div>
+        <div class="art" aria-hidden="true"><canvas></canvas></div>
+      </section>
+    </div>
+    <section class="arrival">
+      <div class="inner"><div class="content">
+        <p class="tag">Section two</p>
+        <h2>You came out the other side.</h2>
+        <p>This section sat underneath the whole time. The circle is a real hole in the artwork, so this text is live, selectable and never animated in twice.</p>
+      </div></div>
+    </section>
+    <section class="after"><h2>Then scrolling carries on as normal.</h2></section>
+  </main>
+  <script>
+    const DIVE = {
+      takeover: [0.02, 0.3],   // scroll progress over which the art widens to full screen
+      end: 0.94,               // the dive is finished here, leaving a small dead zone before release
+      opens: 0.4,              // hole starts; equals (dive - hold) / dive, when section two reaches the top
+      zoomTo: 6, zoomCurve: 1.3, holeCurve: 1.6, twist: -1.2,
+      arriveFrom: 0.5,         // section two grows from this scale as the hole opens
+      follow: 12,              // 1/s smoothing so a notched wheel does not step
+    };
+    const RINGS = {
+      count: 28, inner: 0.06, outer: 1.45,        // ring radii; >1 so the disc bleeds off the canvas
+      glyphInner: 14, glyphOuter: 30,             // px at a 1080px canvas, scales with it
+      speedInner: 0.035, speedOuter: 0.006,       // rad/s; neighbours turn in opposite directions
+      lensRadius: 0.35, lensStrength: 2.5,        // strength > 1 = solid middle, stippled edge
+      lensFollow: 14, lensFade: 6,                // 1/s: how fast the lens chases the pointer / fades in and out
+      rippleSeconds: 1.8, rippleReach: 1.6, rippleWidth: 0.85, rippleSpin: 0.55,
+      holdSeconds: 0.9,                           // press this long for the stronger ripple
+      ink: '#f2efe8', ground: '#202020',
+      phrases: ['Every line turns against the next.', 'Good tools stay out of the way.', 'Made slowly, shipped often.'],
+    };
+
+    // ---- text rings engine: instanced WebGL2, one glyph atlas, no libraries ----
+    // The CPU only turns ~30 rings; the GPU places, dissolves and draws ~5,000 letters.
+    // Lengths are in "design units": 1 = half the longer side of the canvas.
+    const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+
+    function buildRings() {
+      return Array.from({ length: RINGS.count }, (_, i) => {
+        const k = i / (RINGS.count - 1);
+        const radius = RINGS.inner + (RINGS.outer - RINGS.inner) * k;
+        const size = (RINGS.glyphInner + (RINGS.glyphOuter - RINGS.glyphInner) * k) * 2 / 1080;
+        const slots = Math.max(8, Math.floor(2 * Math.PI * radius / (size * 0.6)));
+        const text = RINGS.phrases[i % RINGS.phrases.length].toUpperCase() + '   ';
+        // Each ring shows text on one arc only and dots on the rest. That gap is what gives the disc its swirl.
+        const centre = 0.25 + (hash(i + 1) - 0.5) * 2;
+        const half = Math.PI * Math.min(0.98, 0.25 + 0.35 * k + 0.35 * hash(i + 41));
+        const glyphs = Array.from({ length: slots }, (_, j) => {
+          const theta = (j / slots) * 2 * Math.PI;
+          const away = Math.abs(Math.atan2(Math.sin(theta - centre), Math.cos(theta - centre)));
+          const seed = hash(i * 131.7 + j * 7.13), char = text[j % text.length];
+          return { theta, char, seed, dot: char === ' ' || seed > smooth(half + 0.5, half - 0.3, away) };
+        });
+        return { radius, size, glyphs, angle: 0, wave: 0, speed: (i % 2 ? -1 : 1) * (RINGS.speedOuter + (1 - k) * (RINGS.speedInner - RINGS.speedOuter)) };
+      });
+    }
+
+    const VERTEX = `#version 300 es
+      precision highp float;
+      in vec3 place;                       // radius, angle, glyph size
+      in vec3 kind;                        // random seed, atlas tile (-1 = dot), ring index
+      uniform vec2 resolution, centre, mouse;
+      uniform float unit, lens, lensRadius, lensStrength, gather, hole, twist, tiles;
+      uniform float angles[${RINGS.count}], waves[${RINGS.count}];
+      out vec2 vUv; out vec2 vCorner; out float vDotPx;
+      void main() {
+        vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) - 0.5;
+        int ring = int(kind.z);
+        float wave = waves[ring], angle = place.y + angles[ring] + twist;
+        float radius = place.x * (1.0 - 0.12 * gather) + wave * 0.045;
+        vec2 out1 = vec2(cos(angle), sin(angle)), at = out1 * radius;
+        float nearPointer = (1.0 - smoothstep(0.0, lensRadius, length(at - mouse))) * lens;
+        // Text closest to the opening crumbles to dots before the edge swallows it.
+        float crumble = hole > 0.0 ? 1.0 - smoothstep(hole, hole * 1.45, radius) : 0.0;
+        bool isDot = kind.y < 0.0 || kind.x < max(nearPointer * lensStrength, max(wave, crumble));
+        float size = isDot ? max(1.4 / unit, 0.0026) * (1.0 + wave) : place.z * (1.0 + 0.5 * wave);
+        vec2 turned = corner.x * vec2(-out1.y, out1.x) - corner.y * out1;   // baseline follows the tangent
+        vec2 px = centre + (at + turned * size) * unit;
+        gl_Position = radius < hole ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(px / resolution * 2.0 - 1.0, 0.0, 1.0);
+        gl_Position.y *= -1.0;
+        vUv = vec2((kind.y + corner.x + 0.5) / tiles, corner.y + 0.5);
+        vCorner = corner; vDotPx = isDot ? size * unit : 0.0;
+      }`;
+    const FRAGMENT = `#version 300 es
+      precision highp float;
+      uniform sampler2D atlas; uniform vec3 ink;
+      in vec2 vUv; in vec2 vCorner; in float vDotPx;
+      out vec4 colour;
+      void main() {
+        float letter = texture(atlas, vUv).a, dot = vDotPx < 3.0 ? 1.0 : smoothstep(0.5, 0.5 - 1.5 / vDotPx, length(vCorner));
+        colour = vec4(ink, vDotPx > 0.0 ? dot : letter);
+      }`;
+
+    function ringPainter(canvas, rings) {
+      const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+      if (!gl) return () => {}; // decoration only: the flat panel behind the canvas is the fallback
+      const program = gl.createProgram();
+      for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+      }
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(program)); return () => {}; }
+      gl.useProgram(program);
+
+      const chars = [...new Set(RINGS.phrases.join('').toUpperCase())].filter((c) => c !== ' '), cell = 64;
+      const sheet = Object.assign(document.createElement('canvas'), { width: cell * chars.length, height: cell }), pen = sheet.getContext('2d');
+      pen.fillStyle = '#fff'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
+      pen.font = `500 ${cell * 0.9}px ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace`;
+      chars.forEach((c, i) => pen.fillText(c, (i + 0.5) * cell, cell * 0.54));
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+      gl.generateMipmap(gl.TEXTURE_2D); // small letters shimmer without it
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+
+      const data = new Float32Array(rings.flatMap((r, i) => r.glyphs.flatMap((g) => [r.radius, g.theta, r.size, g.seed, g.dot ? -1 : chars.indexOf(g.char), i])));
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      ['place', 'kind'].forEach((name, i) => {
+        const at = gl.getAttribLocation(program, name);
+        gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 24, i * 12); gl.vertexAttribDivisor(at, 1);
+      });
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const u = (name) => gl.getUniformLocation(program, name), at = Object.fromEntries(['resolution', 'centre', 'mouse', 'unit', 'lens', 'gather', 'hole', 'twist', 'angles', 'waves'].map((n) => [n, u(n)]));
+      gl.uniform3fv(u('ink'), rgb(RINGS.ink)); gl.uniform1f(u('tiles'), chars.length);
+      gl.uniform1f(u('lensRadius'), RINGS.lensRadius); gl.uniform1f(u('lensStrength'), RINGS.lensStrength);
+      gl.clearColor(...rgb(RINGS.ground), 1);
+
+      // view: camera { x, zoom, twist, hole px }, pointer { mx, my, lens } in design units, ripples [{ age, strength }], gather 0..1
+      return (view) => {
+        const w = canvas.width, h = canvas.height, unit = Math.max(w, h) / 2 * view.zoom;
+        for (const ring of rings) {
+          ring.wave = Math.max(0, ...view.ripples.map((r) => {
+            const t = r.age / RINGS.rippleSeconds, front = smooth(0, 1, t) * RINGS.rippleReach;
+            return (1 - smooth(0, RINGS.rippleWidth / 2, Math.abs(ring.radius - front))) * smooth(0, 0.22, t) * (1 - smooth(0.78, 1, t)) * r.strength;
+          }));
+        }
+        gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(at.resolution, w, h); gl.uniform2f(at.centre, w * (0.5 + view.x), h / 2); gl.uniform2f(at.mouse, view.mx, view.my);
+        for (const name of ['lens', 'gather', 'twist']) gl.uniform1f(at[name], view[name]);
+        gl.uniform1f(at.unit, unit); gl.uniform1f(at.hole, view.hole / unit);
+        gl.uniform1fv(at.angles, rings.map((r) => r.angle)); gl.uniform1fv(at.waves, rings.map((r) => r.wave));
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / 6);
+      };
+    }
+
+    // ---- dive: one scroll number drives everything ----
+    const track = document.querySelector('.track'), stage = document.querySelector('.stage'), content = document.querySelector('.content');
+    const wide = matchMedia('(min-width: 901px) and (prefers-reduced-motion: no-preference)');
+    const unit01 = (x) => Math.min(1, Math.max(0, x));
+    let progress = null;
+    function onFrame(dt) {
+      if (!wide.matches) {
+        Object.assign(view, { x: 0, zoom: 1, twist: 0, hole: 0 });
+        stage.classList.remove('open'); stage.style.visibility = content.style.scale = canvas.style.maskImage = ''; progress = null;
+        return;
+      }
+      const target = unit01(-track.getBoundingClientRect().top / (track.offsetHeight - innerHeight));
+      progress = progress === null ? target : progress + (target - progress) * (1 - Math.exp(-DIVE.follow * dt));
+      if (Math.abs(target - progress) < 0.0005) progress = target;
+      const takeover = smooth(...DIVE.takeover, progress);
+      const push = unit01((progress - DIVE.takeover[0]) / (DIVE.end - DIVE.takeover[0])) ** DIVE.zoomCurve;
+      const open = unit01((progress - DIVE.opens) / (DIVE.end - DIVE.opens)) ** DIVE.holeCurve;
+      stage.style.setProperty('--takeover', takeover);
+      view.x = 0.25 * (1 - takeover);                  // centre of the right half -> centre of the screen
+      view.zoom = 0.5 * (DIVE.zoomTo / 0.5) ** push;   // exponential, so the push feels constant
+      view.twist = DIVE.twist * push;
+      view.hole = open * Math.hypot(canvas.width, canvas.height) / 2;
+      const px = view.hole / (canvas.width / canvas.clientWidth);
+      canvas.style.maskImage = px ? `radial-gradient(circle, transparent ${px}px, #000 ${px + 1}px)` : ''; // the hole itself: one line, and it works for any artwork
+      stage.classList.toggle('open', open > 0);
+      stage.style.visibility = open >= 1 ? 'hidden' : '';
+      content.style.scale = open < 1 ? DIVE.arriveFrom + (1 - DIVE.arriveFrom) * (1 - (1 - open) ** 2) : '';
+    }
+
+    // ---- page wiring ----
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const canvas = document.querySelector('canvas');
+    const rings = buildRings(), paint = ringPainter(canvas, rings);
+    const view = { x: 0, zoom: 1, twist: 0, hole: 0, mx: 9, my: 9, lens: 0, ripples: [], gather: 0 };
+    const pointer = { x: 9, y: 9, inside: false, downAt: 0 };
+    let frame = 0, last = 0, inView = true, paused = false;
+
+    function resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, canvas.clientWidth * dpr); canvas.height = Math.max(1, canvas.clientHeight * dpr);
+      render(0);
+    }
+    function render(dt) {
+      const ease = (rate) => 1 - Math.exp(-rate * dt);
+      view.lens += ((pointer.inside ? 1 : 0) - view.lens) * ease(RINGS.lensFade);
+      view.mx += (pointer.x - view.mx) * ease(RINGS.lensFollow);
+      view.my += (pointer.y - view.my) * ease(RINGS.lensFollow);
+      view.gather += ((pointer.downAt ? 1 : 0) - view.gather) * ease(pointer.downAt ? 2 : 10);
+      view.ripples = view.ripples.filter((r) => (r.age += dt) < RINGS.rippleSeconds);
+      for (const r of rings) r.angle += (r.speed * (paused ? 0 : 1) * (1 - view.gather) + Math.sign(r.speed) * RINGS.rippleSpin * r.wave) * dt;
+      if (typeof onFrame === 'function') onFrame(dt);
+      paint(view);
+    }
+    function tick(now) { render(Math.min(0.05, (now - last) / 1000)); last = now; frame = requestAnimationFrame(tick); }
+    function sync() { // run only when it can be seen and motion is welcome
+      cancelAnimationFrame(frame);
+      if (inView && !document.hidden && !still.matches) { last = performance.now(); frame = requestAnimationFrame(tick); }
+      else render(0);
+    }
+    function aim(e) {
+      const r = canvas.getBoundingClientRect(), unit = Math.max(r.width, r.height) / 2 * view.zoom;
+      pointer.x = (e.clientX - r.left - r.width * (0.5 + view.x)) / unit;
+      pointer.y = (e.clientY - r.top - r.height / 2) / unit;
+    }
+    canvas.addEventListener('pointerenter', (e) => { aim(e); view.mx = pointer.x; view.my = pointer.y; pointer.inside = true; });
+    canvas.addEventListener('pointermove', aim);
+    canvas.addEventListener('pointerdown', () => { pointer.downAt = performance.now(); });
+    canvas.addEventListener('pointerup', () => {
+      if (!pointer.downAt || still.matches) return;
+      view.ripples.push({ age: 0, strength: performance.now() - pointer.downAt > RINGS.holdSeconds * 1000 ? 1.2 : 0.7 });
+      pointer.downAt = 0;
+    });
+    for (const type of ['pointerleave', 'pointercancel']) canvas.addEventListener(type, () => { pointer.inside = false; pointer.downAt = 0; });
+    const pause = document.querySelector('.pause');
+    pause.addEventListener('click', () => { paused = !paused; pause.setAttribute('aria-pressed', paused); });
+    new ResizeObserver(resize).observe(canvas);
+    new IntersectionObserver(([e]) => { inView = e.isIntersecting; sync(); }).observe(canvas);
+    document.addEventListener('visibilitychange', sync);
+    still.addEventListener('change', sync);
+    wide.addEventListener('change', sync);
+  </script>
+</body>
+</html>

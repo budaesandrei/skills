@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oriel voice</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #08090c; --panel: #0e1015; --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
+    --text: #eeede8; --muted: #9a9995; --faint: #6b6a67;
+    --you: #ff8552; --oriel: #59b4ff; --focus: #8fc8ff;
+    --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .demo-note { flex: none; font-size: 13px; color: var(--muted); padding: 7px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; background: #0b0c10; }
+  .demo-note strong { color: var(--text); font-weight: 600; }
+
+  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 24px; max-width: 1180px; width: 100%; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 640; font-size: 17px; letter-spacing: -.01em; }
+  .trip { font-size: 13px; color: var(--muted); border-left: 1px solid var(--line-2); padding-left: 12px; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  .btn { height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; white-space: nowrap; }
+  .btn:hover { border-color: rgba(255,255,255,.3); }
+  .btn svg { width: 15px; height: 15px; }
+  .btn.primary { background: var(--text); color: #0a0b0e; border-color: var(--text); font-weight: 600; }
+  .btn.primary:hover { background: #fff; }
+  .btn[aria-pressed="true"] { border-color: var(--oriel); color: #cfe8ff; }
+
+  .stage-wrap { flex: none; max-width: 1180px; width: 100%; margin: 0 auto; padding: 0 24px; }
+  .stage { position: relative; height: clamp(200px, 36vh, 420px); border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #06070a; touch-action: pan-y; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .side-label { position: absolute; top: 14px; font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; color: var(--muted); pointer-events: none; }
+  .side-label.you { left: 16px; } .side-label.oriel { right: 16px; flex-direction: row-reverse; }
+  .meter { width: 54px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .meter i { display: block; height: 100%; transform-origin: left; transform: scaleX(0); }
+  .you .meter i { background: var(--you); } .oriel .meter i { background: var(--oriel); transform-origin: right; }
+  .side-label.on { color: var(--text); }
+  .state { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font: 12px var(--mono); color: var(--muted); pointer-events: none; white-space: nowrap; }
+
+  .caption { flex: none; max-width: 820px; width: 100%; margin: 0 auto; padding: 14px 24px 6px; min-height: 104px; }
+  .caption .who { font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); height: 14px; }
+  .caption .who.you { color: var(--you); } .caption .who.oriel { color: var(--oriel); }
+  .caption .lines { font-size: 21px; line-height: 1.45; letter-spacing: -.01em; margin-top: 6px; max-height: calc(1.45em * 3); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  .caption .cur { color: #fff; }
+  .caption .lines span.said { color: #d6d5d0; }
+  .caption.leaving .lines { opacity: 0; transform: translateY(10px); transition: opacity .35s ease, transform .35s ease; }
+  .caption .idle { color: var(--faint); }
+
+  .thread { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; border-top: 1px solid var(--line); }
+  .col { max-width: 720px; margin: 0 auto; padding: 16px 24px 24px; }
+  .day { text-align: center; font: 11px var(--mono); color: var(--faint); letter-spacing: .08em; text-transform: uppercase; margin: 4px 0 14px; }
+  .msg { display: grid; grid-template-columns: 64px 1fr; gap: 12px; margin: 0 0 12px; font-size: 14.5px; }
+  .msg .who { font: 500 11px/22px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .msg.user .who { color: var(--you); } .msg.assistant .who { color: var(--oriel); }
+  .msg .body { color: #d9d8d3; overflow-wrap: anywhere; min-width: 0; }
+  .msg .body p { margin: 0; }
+  .msg .via { color: var(--faint); font-size: 12px; margin-left: 6px; }
+  .msg.arrive { animation: arrive .45s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(-18px); } }
+  .cut { color: var(--faint); font-size: 12px; }
+  .card { margin-top: 10px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); padding: 12px 14px; max-width: 460px; }
+  .card h3 { margin: 0 0 10px; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .wx { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wx div { display: grid; grid-template-columns: 30px 1fr; column-gap: 10px; align-items: center; }
+  .wx svg { width: 30px; height: 30px; grid-row: span 2; }
+  .wx b { font-size: 20px; font-weight: 560; letter-spacing: -.02em; } .wx b small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .wx span { font-size: 12.5px; color: var(--muted); }
+  .plan { list-style: none; margin: 0; padding: 0; }
+  .plan li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .plan li:first-child { border-top: 0; }
+  .plan time { font: 13px var(--mono); color: var(--oriel); }
+  .plan li.changed { background: linear-gradient(90deg, rgba(89,180,255,.12), transparent 70%); margin: 0 -14px; padding: 6px 14px; }
+  .plan li.changed time::after { content: " ●"; font-size: 8px; vertical-align: 2px; }
+  .ticket { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+  .ticket b { display: block; font: 500 20px var(--mono); letter-spacing: -.02em; }
+  .ticket span { font-size: 12.5px; color: var(--muted); }
+  .ticket .arrow { color: var(--faint); }
+  .ticket .r { text-align: right; }
+  .ticket-foot { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .places { list-style: none; margin: 0; padding: 0; }
+  .places li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; } .places li:first-child { border-top: 0; }
+  .places span { color: var(--muted); }
+
+  .dock { flex: none; position: relative; padding: 10px 24px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .jump { position: absolute; left: 50%; top: -48px; transform: translateX(-50%); border: 1px solid var(--line-2); background: #14161c; color: var(--text); border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .jump[hidden] { display: none; }
+  .jump svg { width: 14px; height: 14px; }
+  form { max-width: 720px; margin: 0 auto; display: flex; gap: 8px; align-items: center; border: 1px solid var(--line-2); border-radius: 14px; padding: 6px 6px 6px 14px; background: var(--panel); }
+  form:focus-within { border-color: rgba(255,255,255,.28); }
+  input[type=text], input[type=text]:focus-visible { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: 15px var(--sans); height: 36px; }
+  input::placeholder { color: var(--faint); }
+  .send { flex: none; width: 38px; height: 38px; border-radius: 10px; border: 0; background: var(--text); color: #0a0b0e; display: grid; place-items: center; cursor: pointer; }
+  .send:disabled { opacity: .3; cursor: default; }
+  .send svg { width: 17px; height: 17px; }
+
+  @media (max-width: 640px) {
+    header { padding: 8px 12px; gap: 6px; } .trip { display: none; }
+    .brand span { display: none; }
+    .btn { padding: 0 11px; height: 40px; }
+    .stage-wrap { padding: 0 12px; }
+    .stage { height: clamp(160px, 27vh, 260px); border-radius: 14px; }
+    .caption { padding: 10px 16px 4px; min-height: 86px; }
+    .caption .lines { font-size: 18px; }
+    .col { padding: 12px 16px 20px; }
+    .msg { grid-template-columns: 1fr; gap: 0; }
+    .dock { padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); }
+    .send { width: 44px; height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .msg.arrive { animation: none; }
+    .caption.leaving .lines { transition: none; opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="demo-note"><strong>Oriel voice</strong><span>Press Play to hear a sample conversation, stir the colours with the pointer, or type a question about the trip.</span></div>
+
+<header>
+  <span class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="8" cy="11" r="6" fill="none" stroke="#ff8552" stroke-width="1.6"/><circle cx="14" cy="11" r="6" fill="none" stroke="#59b4ff" stroke-width="1.6"/></svg><span>Oriel</span></span>
+  <span class="trip">Porto, 14 to 16 March</span>
+  <span class="spacer"></span>
+  <button class="btn" id="voice" aria-pressed="false" title="Speak Oriel's replies aloud"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path id="vwave" d="M11 5.5c.8.7 1.2 1.6 1.2 2.5s-.4 1.8-1.2 2.5M12.8 3.8C14 5 14.6 6.4 14.6 8s-.6 3-1.8 4.2" opacity=".35"/></svg><span id="voiceLabel">Voice off</span></button>
+  <button class="btn primary" id="play"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4L13 8z"/></svg><span>Play a sample conversation</span></button>
+</header>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage" role="img" aria-label="Voice activity: the left side moves when you speak, the right side when Oriel speaks">
+    <canvas id="fluid"></canvas>
+    <div class="side-label you" id="lblYou" aria-hidden="true">You <span class="meter"><i id="mYou"></i></span></div>
+    <div class="side-label oriel" id="lblOriel" aria-hidden="true">Oriel <span class="meter"><i id="mOriel"></i></span></div>
+    <div class="state" id="state" aria-hidden="true">listening</div>
+  </div>
+</div>
+
+<div class="caption" id="caption" aria-hidden="true"><div class="who" id="capWho"></div><div class="lines"><div id="capText"></div></div></div>
+
+<main class="thread" id="thread" tabindex="-1" aria-label="Transcript"><div class="col" id="log"></div></main>
+
+<div class="dock">
+  <button class="jump" id="jump" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>Jump to latest</button>
+  <form id="composer" aria-label="Type to Oriel">
+    <label class="sr-only" for="prompt">Message</label>
+    <input type="text" id="prompt" placeholder="Type instead: weather, plan Saturday, where to eat" autocomplete="off">
+    <button class="send" id="send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+  </form>
+</div>
+<div class="sr-only" id="live" aria-live="polite"></div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), canvas = $('fluid'), log = $('log'), thread = $('thread'), live = $('live');
+
+  // ======================================================================= fluid
+  const fluid = (() => {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+    const ok = gl && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    if (!ok) return null;
+    const VS = `#version 300 es
+    precision highp float; uniform vec2 uTexel; out vec2 vUv, vL, vR, vT, vB;
+    void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUv = p;
+      vL = p - vec2(uTexel.x, 0.); vR = p + vec2(uTexel.x, 0.); vT = p + vec2(0., uTexel.y); vB = p - vec2(0., uTexel.y);
+      gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+    const HEAD = `#version 300 es
+    precision highp float; precision highp sampler2D; in vec2 vUv, vL, vR, vT, vB; out vec4 o;
+    `;
+    const FS = {
+      splat: `uniform sampler2D uTarget; uniform float uAspect, uRadius; uniform vec2 uPoint; uniform vec3 uValue;
+        void main() { vec2 p = vUv - uPoint; p.x *= uAspect; o = vec4(texture(uTarget, vUv).xyz + exp(-dot(p, p) / uRadius) * uValue, 1.); }`,
+      advect: `uniform sampler2D uVel, uSrc; uniform vec2 uSimTexel; uniform float uDt, uDiss;
+        void main() { o = texture(uSrc, vUv - uDt * texture(uVel, vUv).xy * uSimTexel) / (1. + uDiss * uDt); }`,
+      curl: `uniform sampler2D uVel;
+        void main() { o = vec4(.5 * (texture(uVel, vR).y - texture(uVel, vL).y - texture(uVel, vT).x + texture(uVel, vB).x), 0., 0., 1.); }`,
+      vorticity: `uniform sampler2D uVel, uCurl; uniform float uK, uDt;
+        void main() { float L = texture(uCurl, vL).x, R = texture(uCurl, vR).x, T = texture(uCurl, vT).x, B = texture(uCurl, vB).x, C = texture(uCurl, vUv).x;
+          vec2 f = vec2(abs(T) - abs(B), abs(R) - abs(L)); f = f / (length(f) + 1e-4) * uK * C; f.y = -f.y;
+          o = vec4(clamp(texture(uVel, vUv).xy + f * uDt, -1500., 1500.), 0., 1.); }`,
+      divergence: `uniform sampler2D uVel;
+        void main() { vec2 C = texture(uVel, vUv).xy;
+          float L = vL.x < 0. ? -C.x : texture(uVel, vL).x, R = vR.x > 1. ? -C.x : texture(uVel, vR).x;
+          float T = vT.y > 1. ? -C.y : texture(uVel, vT).y, B = vB.y < 0. ? -C.y : texture(uVel, vB).y;
+          o = vec4(.5 * (R - L + T - B), 0., 0., 1.); }`,
+      scale: `uniform sampler2D uSrc; uniform float uK; void main() { o = uK * texture(uSrc, vUv); }`,
+      jacobi: `uniform sampler2D uP, uDiv;
+        void main() { o = vec4(.25 * (texture(uP, vL).x + texture(uP, vR).x + texture(uP, vT).x + texture(uP, vB).x - texture(uDiv, vUv).x), 0., 0., 1.); }`,
+      project: `uniform sampler2D uP, uVel;
+        void main() { o = vec4(texture(uVel, vUv).xy - .5 * vec2(texture(uP, vR).x - texture(uP, vL).x, texture(uP, vT).x - texture(uP, vB).x), 0., 1.); }`,
+      display: `uniform sampler2D uDye; uniform vec3 uC1, uC2, uBg; uniform vec2 uPx;
+        void main() {
+          vec2 d = max(texture(uDye, vUv).xy, 0.);
+          float l = dot(texture(uDye, vL).xy, vec2(1.)), r = dot(texture(uDye, vR).xy, vec2(1.)), t = dot(texture(uDye, vT).xy, vec2(1.)), b = dot(texture(uDye, vB).xy, vec2(1.));
+          float shade = clamp(1. + (t - b + l - r) * .8, .7, 1.25);
+          vec3 col = ((1. - exp(-d.x * 2.2)) * uC1 + (1. - exp(-d.y * 2.2)) * uC2) * shade;
+          // a fine dot grid under the fluid: a measured instrument, not a lava lamp
+          vec2 g = mod(gl_FragCoord.xy, uPx * 22.) - uPx * 11.;
+          float dotg = 1. - smoothstep(.6 * uPx.x, 1.3 * uPx.x, length(g));
+          vec2 e = min(vUv, 1. - vUv); float vig = smoothstep(0., .18, min(e.x * 2., e.y));
+          float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          o = vec4(uBg + dotg * .045 + col * (.7 + .3 * vig) + (n - .5) / 255., 1.);
+        }`,
+    };
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const vs = sh(gl.VERTEX_SHADER, VS), P = {};
+    for (const k in FS) {
+      const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, HEAD + FS[k])); gl.linkProgram(p);
+      const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+      P[k] = { p, u };
+    }
+    function pass(name, target, vals) {
+      const { p, u } = P[name]; gl.useProgram(p); let unit = 0;
+      for (const k in vals) {
+        const v = vals[k], loc = u[k]; if (loc === undefined) continue;
+        if (v.tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v.tex); gl.uniform1i(loc, unit++); }
+        else if (typeof v === 'number') gl.uniform1f(loc, v);
+        else if (v.length === 2) gl.uniform2f(loc, v[0], v[1]); else gl.uniform3f(loc, v[0], v[1], v[2]);
+      }
+      if (target) { gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.w, target.h); }
+      else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    const FMT = { rg: [gl.RG16F, gl.RG], r: [gl.R16F, gl.RED] };
+    function target(w, h, f) {
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.texImage2D(gl.TEXTURE_2D, 0, FMT[f][0], w, h, 0, FMT[f][1], gl.HALF_FLOAT, null);
+      const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      return { tex, fbo, w, h, texel: [1 / w, 1 / h] };
+    }
+    const free = t => { if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); } };
+    function pair(w, h, f, old) {
+      const d = { a: target(w, h, f), b: target(w, h, f), swap() { [this.a, this.b] = [this.b, this.a]; } };
+      if (old) { pass('scale', d.a, { uSrc: old.a, uK: 1 }); free(old.a); free(old.b); }
+      return d;
+    }
+    const LEVELS = [{ sim: 112, dye: 400, it: 18, dpr: 1.5 }, { sim: 88, dye: 300, it: 12, dpr: 1.25 }, { sim: 72, dye: 240, it: 9, dpr: 1 }, { sim: 56, dye: 180, it: 6, dpr: .75 }];
+    let level = 0, vel, dye, prs, div, crl, W = 1, H = 1, px = 1;
+    const dims = base => { const a = W / H; return a >= 1 ? [Math.round(base * a), base] : [base, Math.round(base / a)]; };
+    function alloc() {
+      const L = LEVELS[level]; px = Math.min(devicePixelRatio || 1, L.dpr);
+      canvas.width = Math.round(W * px); canvas.height = Math.round(H * px);
+      const [sw, sh2] = dims(L.sim), [dw, dh] = dims(L.dye);
+      vel = pair(sw, sh2, 'rg', vel); dye = pair(dw, dh, 'rg', dye); prs = pair(sw, sh2, 'r', prs);
+      free(div); free(crl); div = target(sw, sh2, 'r'); crl = target(sw, sh2, 'r');
+    }
+    function resize() { const r = stage.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); alloc(); }
+    const queue = [];
+    function step(dt) {
+      const it = LEVELS[level].it, st = vel.a.texel, aspect = W / H;
+      for (const [x, y, vx, vy, a, b, r] of queue.splice(0)) {
+        pass('splat', vel.b, { uTarget: vel.a, uAspect: aspect, uRadius: r, uPoint: [x, y], uValue: [vx, vy, 0] }); vel.swap();
+        if (a || b) { pass('splat', dye.b, { uTarget: dye.a, uAspect: aspect, uRadius: r * 1.3, uPoint: [x, y], uValue: [a, b, 0] }); dye.swap(); }
+      }
+      pass('curl', crl, { uTexel: st, uVel: vel.a });
+      pass('vorticity', vel.b, { uTexel: st, uVel: vel.a, uCurl: crl, uK: 18, uDt: dt }); vel.swap();
+      pass('divergence', div, { uTexel: st, uVel: vel.a });
+      pass('scale', prs.b, { uSrc: prs.a, uK: .8 }); prs.swap();
+      for (let i = 0; i < it; i++) { pass('jacobi', prs.b, { uTexel: st, uP: prs.a, uDiv: div }); prs.swap(); }
+      pass('project', vel.b, { uTexel: st, uP: prs.a, uVel: vel.a }); vel.swap();
+      pass('advect', vel.b, { uVel: vel.a, uSrc: vel.a, uSimTexel: st, uDt: dt, uDiss: .5 }); vel.swap();
+      pass('advect', dye.b, { uVel: vel.a, uSrc: dye.a, uSimTexel: st, uDt: dt, uDiss: .62 }); dye.swap();
+    }
+    const C1 = [1, .47, .26], C2 = [.3, .66, 1], BG = [6 / 255, 7 / 255, 10 / 255];
+    const draw = () => pass('display', null, { uTexel: dye.a.texel, uDye: dye.a, uC1: C1, uC2: C2, uBg: BG, uPx: [px, px] });
+    let seen = 0, slow = 0;
+    function adapt(ms) {   // more than one slow frame in eight: drop a level for good
+      if (level >= LEVELS.length - 1) return;
+      seen++; if (ms > 21) slow++;
+      if (seen >= 60) { if (slow > 8) { level++; alloc(); } seen = slow = 0; }
+    }
+    return { resize, step, draw, queue, adapt, dims: () => dims(LEVELS[level].sim), size: () => [W, H], level: () => level };
+  })();
+
+  // ======================================================================= voices and their envelopes
+  // each speaker has a loudness envelope: word onsets kick it, syllables ripple it, pauses let it fall
+  const S = { you: { talking: false, kick: 0, env: 0, seed: 0 }, oriel: { talking: false, kick: 0, env: 0, seed: 2.1 } };
+  const mYou = $('mYou'), mOriel = $('mOriel'), lblYou = $('lblYou'), lblOriel = $('lblOriel'), stateEl = $('state');
+  function envelope(s, dt, T) {
+    s.kick = Math.max(0, s.kick - dt * 5);
+    const syll = .55 + .45 * Math.abs(Math.sin(T * 13.5 + s.seed)) * (.7 + .3 * Math.sin(T * 3.1 + s.seed));
+    const target = s.talking ? Math.min(1, (.25 + .75 * s.kick) * syll) : 0;
+    s.env += (target - s.env) * Math.min(1, dt * (target > s.env ? 22 : 7));
+    return s.env;
+  }
+
+  let raf = 0, last = 0, lastActive = performance.now(), onScreen = true;
+  const ptr = { x: 0, y: 0, sx: 0, sy: 0, has: false };
+  function frame(now) {
+    raf = 0;
+    if (!onScreen || document.hidden) { last = 0; return; }
+    const ms = last ? now - last : 16.7;
+    if (last && fluid) fluid.adapt(ms);
+    last = now;
+    const dt = Math.min(1 / 30, ms / 1000), T = now / 1000;
+    const ey = envelope(S.you, dt, T), eo = envelope(S.oriel, dt, T);
+    mYou.style.transform = `scaleX(${ey.toFixed(3)})`; mOriel.style.transform = `scaleX(${eo.toFixed(3)})`;
+    if (fluid) {
+      const [sw, sh] = fluid.dims(), q = fluid.queue;
+      // the speaker's breath enters from their own side and is pushed toward the middle
+      if (ey > .01) q.push([.02, .5 + .24 * Math.sin(T * .9) + .06 * Math.sin(T * 3.3), sw * (.5 + 1.9 * ey), sh * .55 * Math.sin(T * 1.7) * ey, ey * .42, 0, .0022 + .0035 * ey]);
+      if (eo > .01) q.push([.98, .5 + .24 * Math.sin(T * .8 + 2) + .06 * Math.sin(T * 2.9), -sw * (.5 + 1.9 * eo), sh * .55 * Math.sin(T * 1.5 + 1) * eo, 0, eo * .42, .0022 + .0035 * eo]);
+      if (ptr.has) {
+        const nx = ptr.sx + (ptr.x - ptr.sx) * .5, ny = ptr.sy + (ptr.y - ptr.sy) * .5, dx = nx - ptr.sx, dy = ny - ptr.sy;
+        const [W, H] = fluid.size();
+        if (Math.hypot(dx * W, dy * H) > .3) { const k = 1 / Math.max(dt, 1 / 120); q.push([nx, ny, dx * sw * k, dy * sh * k, .012, .012, .0012]); }
+        ptr.sx = nx; ptr.sy = ny;
+      }
+      fluid.step(dt); fluid.draw();
+    }
+    if (ey > .01 || eo > .01 || S.you.talking || S.oriel.talking) lastActive = now;
+    if (now - lastActive > 7000) { last = 0; return; }   // the fluid has settled: stop until someone speaks or stirs
+    raf = requestAnimationFrame(frame);
+  }
+  const wake = () => { lastActive = Math.max(lastActive, performance.now()); if (!raf && !reduce) raf = requestAnimationFrame(frame); };
+  function setTalking(who, on) {
+    S[who].talking = on; if (on) S[who].kick = 1;
+    (who === 'you' ? lblYou : lblOriel).classList.toggle('on', on);
+    stateEl.textContent = S.oriel.talking ? 'Oriel is speaking' : S.you.talking ? 'hearing you' : 'listening';
+    wake();
+  }
+  const uv = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]; };
+  stage.addEventListener('pointermove', e => { if (reduce) return; const [x, y] = uv(e); if (!ptr.has) { ptr.sx = x; ptr.sy = y; ptr.has = true; } ptr.x = x; ptr.y = y; wake(); }, { passive: true });
+  stage.addEventListener('pointerleave', () => { ptr.has = false; });
+  new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; if (onScreen) wake(); }).observe(stage);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  let rt = 0;
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (fluid) { fluid.resize(); reduce ? fluid.draw() : wake(); } }, 150); });
+
+  // ======================================================================= content
+  const ICON = {
+    sun: '<svg viewBox="0 0 30 30" fill="none" stroke="#ffc35a" stroke-width="1.6"><circle cx="15" cy="15" r="5.5"/><path d="M15 3v3M15 24v3M3 15h3M24 15h3M6.5 6.5l2 2M21.5 21.5l2 2M6.5 23.5l2-2M21.5 8.5l2-2"/></svg>',
+    rain: '<svg viewBox="0 0 30 30" fill="none" stroke-width="1.6"><path d="M9 19a5 5 0 0 1 .6-10 6.5 6.5 0 0 1 12.2 2A4 4 0 0 1 21 19z" stroke="#b9c3d1"/><path d="M11 22l-1 3M16 22l-1 3M21 22l-1 3" stroke="#59b4ff"/></svg>',
+  };
+  const plan = changed => `<div class="card"><h3><span>Saturday, 15 March</span><span>${changed ? 'updated' : 'draft'}</span></h3><ul class="plan">
+    <li><time>10:00</time><span>Coffee at the Ribeira waterfront</span></li>
+    <li><time>11:30</time><span>Walk the Dom Luís I bridge to Gaia, port tasting at a cellar</span></li>
+    <li${changed ? ' class="changed"' : ''}><time>${changed ? '14:00' : '13:00'}</time><span>Lunch by the river in Gaia</span></li>
+    <li${changed ? ' class="changed"' : ''}><time>${changed ? '16:30' : '16:00'}</time><span>Six-bridges boat trip, 50 minutes</span></li>
+    <li><time>18:40</time><span>Sunset at Jardim do Morro</span></li></ul></div>`;
+  const CARDS = {
+    weather: `<div class="card"><h3><span>Porto, this weekend</span><span>°C</span></h3><div class="wx">
+      <div>${ICON.sun}<b>19° <small>/ 12°</small></b><span>Saturday, sunny</span></div>
+      <div>${ICON.rain}<b>17° <small>/ 11°</small></b><span>Sunday, showers after 16:00</span></div></div></div>`,
+    plan: plan(false), plan2: plan(true),
+    train: `<div class="card"><h3><span>Friday, 14 March</span><span>Alfa Pendular 131</span></h3><div class="ticket">
+      <div><b>08:42</b><span>Lisboa Santa Apolónia</span></div><div class="arrow">→</div><div class="r"><b>11:39</b><span>Porto Campanhã</span></div></div>
+      <div class="ticket-foot">Coach 4, seat 61, window</div></div>`,
+    food: `<div class="card"><h3><span>Lunch near the river</span><span>3 picks</span></h3><ul class="places">
+      <li>Taberna do Cais <span>· grilled fish, terrace on the water</span></li>
+      <li>Casa da Ponte <span>· petiscos, small plates, no bookings</span></li>
+      <li>Adega Velha <span>· slow lunch, francesinha done properly</span></li></ul></div>`,
+  };
+  const SAMPLE = [
+    ['you', "Hey Oriel, what's the weather looking like in Porto this weekend?"],
+    ['oriel', 'Mostly dry. Saturday is sunny and about nineteen degrees. Sunday clouds over, with light showers likely after four in the afternoon.', 'weather'],
+    ['you', 'Perfect. Can you sketch out Saturday for me? Something near the river.'],
+    ['oriel', "Here's an easy day. Coffee in Ribeira at ten, then walk across the bridge to Gaia for a port tasting. Lunch by the water at one, and a six-bridges boat trip at four, back in time for sunset at Jardim do Morro.", 'plan'],
+    ['you', 'Can we push lunch a bit later? Like two o\'clock.'],
+    ['oriel', "Done. Lunch is now at two, and I've moved the boat trip to half past four so you're not rushing.", 'plan2'],
+  ];
+  const REPLIES = [
+    [/weather|rain|sun|temperature|forecast|cold|warm/i, ['Mostly dry. Saturday is sunny, around nineteen degrees. Sunday has showers after four, so plan indoor things for the afternoon.', 'weather']],
+    [/plan|saturday|itinerary|day|do\b|river/i, ["Here's a relaxed Saturday by the river. I've kept the mornings slow and the walking short.", 'plan']],
+    [/eat|lunch|dinner|food|restaurant/i, ['Three good options near the river. Taberna do Cais is my pick if the weather holds; you can sit right on the water.', 'food']],
+    [/train|ticket|leave|arrive|travel|get there/i, ['Your train leaves Santa Apolónia at eight forty-two on Friday and arrives in Porto at eleven thirty-nine. Coach four, seat sixty-one.', 'train']],
+  ];
+  const DEFAULT = ['I can help with the weather, plan a day, find somewhere to eat, or check your train. What would you like?'];
+
+  // ======================================================================= transcript
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  let stick = true;
+  const jump = $('jump');
+  const atBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+  thread.addEventListener('scroll', () => { stick = atBottom(); jump.hidden = stick; }, { passive: true });
+  const toBottom = () => { thread.scrollTop = thread.scrollHeight; };
+  jump.onclick = () => { stick = true; jump.hidden = true; thread.scrollTo({ top: thread.scrollHeight, behavior: reduce ? 'auto' : 'smooth' }); };
+  function addTurn(who, text, card, opts = {}) {
+    const a = el('article', 'msg ' + (who === 'you' ? 'user' : 'assistant') + (opts.quiet ? '' : ' arrive'));
+    a.append(el('h2', 'sr-only', who === 'you' ? 'You said:' : 'Oriel said:'));
+    a.append(el('div', 'who', who === 'you' ? 'You' : 'Oriel'));
+    const body = el('div', 'body'), p = el('p', null, text);
+    if (opts.typed) p.append(el('span', 'via', 'typed'));
+    if (opts.cut) p.append(el('span', 'cut', ' (interrupted)'));
+    body.append(p);
+    if (card) body.insertAdjacentHTML('beforeend', CARDS[card]);
+    a.append(body); log.append(a);
+    if (stick) toBottom(); else jump.hidden = false;
+  }
+
+  // ======================================================================= captions and speech
+  const capWho = $('capWho'), capText = $('capText'), caption = $('caption');
+  const synth = 'speechSynthesis' in window ? speechSynthesis : null;
+  let voiceOn = false;
+  const voiceBtn = $('voice');
+  if (!synth) { voiceBtn.disabled = true; $('voiceLabel').textContent = 'Captions only'; }
+  voiceBtn.onclick = () => {
+    voiceOn = !voiceOn; voiceBtn.setAttribute('aria-pressed', voiceOn); $('voiceLabel').textContent = voiceOn ? 'Voice on' : 'Voice off';
+    $('vwave').setAttribute('opacity', voiceOn ? '1' : '.35');
+    if (!voiceOn && synth) synth.cancel();
+  };
+  const pickVoice = () => { const v = synth.getVoices().filter(v => /^en/i.test(v.lang)); return v.find(v => /natural|neural|google|samantha|sonia|aria|libby/i.test(v.name)) || v[0] || null; };
+
+  // a run is one playback; cancelling resolves every pending wait so the script unwinds cleanly
+  function newRun() { return { cancelled: false, waits: new Set() }; }
+  const wait = (ms, r) => new Promise(res => { if (r.cancelled) return res(); const done = () => { clearTimeout(id); r.waits.delete(done); res(); }; const id = setTimeout(done, ms); r.waits.add(done); });
+  function cancel(r) { if (!r || r.cancelled) return; r.cancelled = true; [...r.waits].forEach(f => f()); if (synth) synth.cancel(); }
+
+  function showIdle(text) { capWho.textContent = ''; capWho.className = 'who'; capText.innerHTML = ''; capText.append(el('span', 'idle', text)); }
+  let capOwner = null;
+  async function speak(who, text, card, r, opts = {}) {
+    capOwner = r;
+    caption.classList.remove('leaving');
+    capWho.textContent = who === 'you' ? 'You' : 'Oriel'; capWho.className = 'who ' + who;
+    capText.textContent = '';
+    const said = el('span', 'said'), cur = el('span', 'cur'), saidText = document.createTextNode('');
+    said.append(saidText); capText.append(said, cur);
+    const words = text.split(' ');
+    let ended = true;
+    if (who === 'oriel' && voiceOn && synth && !reduce) {
+      ended = false;
+      const u = new SpeechSynthesisUtterance(text); u.rate = 1.04; u.voice = pickVoice();
+      u.onend = u.onerror = () => { ended = true; };
+      synth.speak(u);
+    }
+    setTalking(who, true);
+    let i = 0;
+    if (reduce) { saidText.data = text; i = words.length; await wait(1400 + text.length * 12, r); }
+    for (; i < words.length && !r.cancelled; i++) {
+      if (i) saidText.appendData(words[i - 1] + ' ');
+      cur.textContent = words[i]; S[who].kick = 1;
+      const w = words[i];
+      await wait(150 + w.length * 30 + (/[,;]$/.test(w) ? 220 : 0) + (/[.?!]$/.test(w) ? 420 : 0), r);
+      if (/[.?!,]$/.test(w)) S[who].kick = 0;
+    }
+    for (let t = 0; !ended && !r.cancelled && t < 100; t++) await wait(100, r);   // let the voice finish; give up after ten seconds
+    setTalking(who, false);
+    const spoken = r.cancelled ? words.slice(0, i + 1).join(' ') : text;
+    if (capOwner === r) caption.classList.add('leaving');   // a newer run may already own the caption
+    addTurn(who, spoken, r.cancelled ? null : card, { cut: r.cancelled && i < words.length - 1, typed: opts.typed });
+    if (who === 'oriel') live.textContent = r.cancelled ? 'Oriel stopped.' : 'Oriel said: ' + text;
+    await wait(380, r);
+  }
+
+  // ======================================================================= playback control
+  let run = null;
+  const play = $('play'), send = $('send'), prompt = $('prompt');
+  function busy(kind) {
+    play.innerHTML = kind === 'sample'
+      ? '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg><span>Stop</span>'
+      : '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4L13 8z"/></svg><span>Play a sample conversation</span>';
+    send.innerHTML = kind === 'reply' ? '<svg viewBox="0 0 20 20" fill="currentColor"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg>'
+      : '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 16V4M5 9l5-5 5 5"/></svg>';
+    send.setAttribute('aria-label', kind === 'reply' ? 'Stop reply' : 'Send message');
+    send.type = kind === 'reply' ? 'button' : 'submit';
+    send.disabled = kind !== 'reply' && !prompt.value.trim();
+    run && (run.kind = kind);
+  }
+  async function start(kind, script) {
+    cancel(run);
+    const r = run = newRun(); busy(kind);
+    if (kind === 'sample') live.textContent = 'Playing a sample conversation.';
+    for (const [who, text, card, opts] of script) { if (r.cancelled) break; await speak(who, text, card, r, opts); }
+    if (run === r) { run = null; busy(null); showIdle('Listening. Press Play, or type below.'); caption.classList.remove('leaving'); }
+  }
+  play.onclick = () => { if (run && run.kind === 'sample') stopAll(); else start('sample', SAMPLE); };
+  function stopAll() { const r = run; run = null; cancel(r); busy(null); }
+  prompt.addEventListener('input', () => { if (!run || run.kind !== 'reply') send.disabled = !prompt.value.trim(); });
+  $('composer').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = prompt.value.trim(); if (!q) return;
+    prompt.value = '';
+    const [text, card] = (REPLIES.find(([re]) => re.test(q)) || [0, DEFAULT])[1];
+    start('reply', [['you', q, null, { typed: true }], ['oriel', text, card]]);
+  });
+  send.addEventListener('click', e => { if (run && run.kind === 'reply') { e.preventDefault(); stopAll(); prompt.focus(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && run) { e.preventDefault(); stopAll(); } });
+
+  // ======================================================================= opening
+  const day = el('div', 'day', 'Yesterday'); log.append(day);
+  addTurn('you', 'Remind me what time my train to Porto leaves on Friday?', null, { quiet: true });
+  addTurn('oriel', 'Eight forty-two from Santa Apolónia, arriving at eleven thirty-nine. Coach four, seat sixty-one.', 'train', { quiet: true });
+  log.append(el('div', 'day', 'Today'));
+  if (fluid) {
+    fluid.resize();
+    // a little of each colour already in the water, so the stage is never empty
+    const [sw, sh] = fluid.dims();
+    for (let i = 0; i < 8; i++) { const t = i / 7; fluid.queue.push([.05 + t * .3, .35 + .3 * Math.sin(t * 4), sw * .8, sh * .3 * Math.cos(t * 5), .35, 0, .004]); fluid.queue.push([.95 - t * .3, .6 - .3 * Math.sin(t * 4), -sw * .8, -sh * .3 * Math.cos(t * 5), 0, .35, .004]); }
+    if (reduce) { for (let i = 0; i < 70; i++) fluid.step(1 / 60); fluid.draw(); }
+  } else stage.style.background = 'radial-gradient(60% 90% at 15% 50%, rgba(255,133,82,.35), transparent), radial-gradient(60% 90% at 85% 50%, rgba(89,180,255,.35), transparent), #06070a';
+  showIdle('');
+  start('greet', [['oriel', 'Hi Maya. Ask me anything about the Porto trip, or press Play to hear how a conversation sounds.']]);
+})();
+</script>
+</body>
+</html>

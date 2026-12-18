@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: live console panel and code-style labels</title>
+  <style>
+    :root { --bg: #0c1214; --panel: #081012; --line: #1d2a2e; --text: #e4efe9; --muted: #7d918b; --accent: #7cf0a4; --warn: #ffb35c; --str: #f4a27f; --key: #73b7ff; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; --console: 380px; }
+    * { box-sizing: border-box; margin: 0; }
+    html { scroll-padding-top: 48px; }
+    body { background: var(--bg); color: var(--text); font: 18px/1.55 "Segoe UI Variable Text", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+
+    /* Top bar: section names written as files. The active one follows the scroll. */
+    .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: stretch; height: 40px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); font: 12px/1 var(--mono); }
+    .bar nav { display: flex; overflow-x: auto; scrollbar-width: none; flex: 1; }
+    .bar a, .bar button { display: flex; align-items: center; padding: 0 14px; color: var(--muted); text-decoration: none; white-space: nowrap; border: 0; background: none; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+    .bar a[aria-current="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
+    .bar a .ext, .bar button .ext { opacity: 0.55; }
+    .bar button { border-left: 1px solid var(--line); color: var(--accent); }
+    .bar button[aria-expanded="false"] { color: var(--muted); }
+
+    main { transition: margin-right 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+    body.console-open main { margin-right: var(--console); }
+    section { min-height: 90svh; padding: 14vh 6vw; display: grid; align-content: center; gap: 18px; border-bottom: 1px solid var(--line); }
+    .tag { font: 12px/1.4 var(--mono); color: var(--accent); }
+    h1, h2 { font-size: clamp(2rem, 4.4vw, 4rem); line-height: 1.04; letter-spacing: -0.03em; font-weight: 600; max-width: 18ch; }
+    p { max-width: 56ch; color: #c5d3cd; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .actions button, .field input { font: 14px/1 var(--mono); padding: 13px 16px; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+    .actions button { cursor: pointer; }
+    .actions button.primary { background: var(--accent); color: var(--bg); }
+    .field { display: grid; gap: 6px; max-width: 360px; font: 12px/1.4 var(--mono); color: var(--muted); }
+    .field input { color: var(--text); border-color: var(--line); background: var(--panel); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* The console: a real region with real text, beside the page on wide screens, a sheet on narrow ones. */
+    .console { position: fixed; z-index: 4; top: 40px; right: 0; bottom: 0; width: var(--console); background: var(--panel); border-left: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr; transform: translateX(100%); transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); visibility: hidden; }
+    body.console-open .console { transform: none; visibility: visible; }
+    .console header { display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 11px/1.4 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .log { overflow-y: auto; padding: 10px 0 40px; font: 12px/1.65 var(--mono); counter-reset: ln; overscroll-behavior: contain; }
+    .log div { display: grid; grid-template-columns: 3.2em 1fr; white-space: pre-wrap; word-break: break-word; padding-right: 14px; }
+    .log div::before { counter-increment: ln; content: counter(ln, decimal-leading-zero); color: #3c4f4a; text-align: right; padding-right: 1em; }
+    .log .c { color: #5c7570; font-style: italic; } .log .k { color: var(--key); } .log .s { color: var(--str); } .log .n { color: var(--warn); } .log .ok { color: var(--accent); }
+    .log .cursor::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    @media (max-width: 1099px) {
+      body.console-open main { margin-right: 0; }
+      .console { top: auto; left: 0; width: auto; height: 46svh; border-left: 0; border-top: 1px solid var(--line); transform: translateY(100%); }
+    }
+    @media (prefers-reduced-motion: reduce) { main, .console { transition: none; } .log .cursor::after { animation: none; } }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <nav aria-label="Sections">
+      <a href="#index">Index<span class="ext">.page</span></a>
+      <a href="#work">Work<span class="ext">.section</span></a>
+      <a href="#pricing">Pricing<span class="ext">.section</span></a>
+      <a href="#contact">Contact<span class="ext">.section</span></a>
+    </nav>
+    <button type="button" aria-controls="console" aria-expanded="false" id="toggle">Console<span class="ext">.log</span></button>
+  </div>
+
+  <main>
+    <section id="index">
+      <p class="tag">// pattern demo</p>
+      <h1>A page that keeps its own log.</h1>
+      <p>Open Console.log in the top bar. Everything it prints is something that really happened on this page: how fast it loaded, which section you reached, what you pressed. Lines marked as a sketch are illustrative, and say so.</p>
+      <div class="actions"><button type="button" class="primary" data-log="Get a quote">Get a quote</button><button type="button" data-log="See the work">See the work</button></div>
+    </section>
+    <section id="work">
+      <p class="tag">// work</p>
+      <h2>Three projects, each with a number.</h2>
+      <p>Scroll on. Each time a section reaches the middle of the screen the console notes it, with how far down the page you are.</p>
+    </section>
+    <section id="pricing">
+      <p class="tag">// pricing</p>
+      <h2>One plan, paid monthly.</h2>
+      <p>The bar above follows you. Its labels are the section names written as files, which is decoration with a job: it is also the navigation.</p>
+      <div class="actions"><button type="button" class="primary" data-log="Start trial">Start trial</button></div>
+    </section>
+    <section id="contact">
+      <p class="tag">// contact</p>
+      <h2>Leave an address.</h2>
+      <label class="field">Email<input type="email" id="email" autocomplete="off" placeholder="you@example.com"></label>
+      <p>The console checks the field as you type. Nothing is sent anywhere.</p>
+    </section>
+  </main>
+
+  <aside class="console" id="console" aria-label="Console log">
+    <header><span>console.log</span><span id="clock">00:00</span></header>
+    <div class="log" role="log" aria-live="off" tabindex="0"></div>
+  </aside>
+
+  <script>
+    const CONSOLE = {
+      charsPerSecond: 700,    // typing speed; fast enough that it never falls behind what happens
+      maxLines: 300,
+      openOnWide: true,       // open by default at or above this width
+      wideFrom: 1100,
+      sketches: true,         // per-section illustrative snippets, clearly labelled as such
+    };
+    const SKETCH = {
+      work: ['// sketch, not live: what this section is about', 'for (const project of work) {', '  show(project.result);', '}'],
+      pricing: ['// sketch, not live', 'plan = { price: "monthly", lockIn: false };'],
+    };
+
+    const log = document.querySelector('.log'), toggle = document.getElementById('toggle');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const t0 = performance.now(), queue = [];
+    let typing = false;
+
+    // Light syntax colouring. Input is built by this script, then escaped, so nothing from the page runs as HTML.
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    function colour(line) {
+      if (line.trim().startsWith('//')) return `<span class="c">${esc(line)}</span>`;
+      return esc(line)
+        .replace(/("[^"]*")/g, '<span class="s">$1</span>')
+        .replace(/\b(\d+(?:\.\d+)?)(ms|s|%|kB)?\b/g, '<span class="n">$1$2</span>')
+        .replace(/\b(const|for|if|true|false|ok|invalid)\b/g, (m) => (m === 'ok' ? '<span class="ok">ok</span>' : `<span class="k">${m}</span>`));
+    }
+    const stamp = () => { const s = Math.round((performance.now() - t0) / 1000); return `${String((s / 60) | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+
+    function write(lines) { queue.push(...lines); if (!typing) next(); }
+    function next() {
+      const line = queue.shift(); if (line === undefined) { typing = false; return; }
+      typing = true;
+      const row = document.createElement('div'), body = document.createElement('span'); row.appendChild(body); log.appendChild(row);   // one span, so the line number stays its own column
+      while (log.children.length > CONSOLE.maxLines) log.firstChild.remove();
+      const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;   // only follow the end if the reader is already there
+      const done = () => { body.innerHTML = colour(line) || ' '; body.classList.remove('cursor'); if (stick) log.scrollTop = log.scrollHeight; next(); };
+      // Reduced motion, or a closed panel: whole lines at once.
+      if (still.matches || !document.body.classList.contains('console-open')) return done();
+      body.classList.add('cursor'); let i = 0, last = performance.now();
+      (function type(now) {
+        i = Math.min(line.length, i + Math.max(1, Math.round(((now - last) / 1000) * CONSOLE.charsPerSecond))); last = now;
+        body.textContent = line.slice(0, i); if (stick) log.scrollTop = log.scrollHeight;
+        i < line.length ? requestAnimationFrame(type) : done();
+      })(last);
+    }
+
+    // ---- real events ----
+    addEventListener('load', () => {
+      const nav = performance.getEntriesByType('navigation')[0];
+      write(['// console.log: events from this page, as they happen', `[${stamp()}] page.load({ ttfb: ${Math.round(nav ? nav.responseStart : 0)}ms, ready: ${Math.round(nav ? nav.domContentLoadedEventEnd : performance.now())}ms })`,
+        `[${stamp()}] screen({ width: ${innerWidth}, height: ${innerHeight}, motion: "${still.matches ? 'reduced' : 'full'}" })`]);
+    });
+    const seen = new Set(), links = [...document.querySelectorAll('.bar nav a')];
+    // One observer with a zero-height line across the middle of the screen: the section crossing it is the current one.
+    const io = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        const id = en.target.id, depth = Math.round((scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) * 100);
+        links.forEach((a) => a.setAttribute('aria-current', String(a.hash === '#' + id)));
+        const lines = [`[${stamp()}] section.enter("${id}", { scrolled: ${depth}% })`];
+        if (!seen.has(id) && CONSOLE.sketches && SKETCH[id]) lines.push(...SKETCH[id]);
+        seen.add(id); write(lines);
+      }
+    }, { rootMargin: '-50% 0px -50% 0px' });
+    document.querySelectorAll('main section').forEach((s) => io.observe(s));
+
+    document.querySelectorAll('[data-log]').forEach((b) => b.addEventListener('click', () => write([`[${stamp()}] click(button "${b.dataset.log}")  // nothing is sent in this demo`])));
+    const email = document.getElementById('email'); let et;
+    email.addEventListener('input', () => { clearTimeout(et); et = setTimeout(() => write([`[${stamp()}] form.check("email", ${email.value === '' ? '"empty"' : email.validity.valid ? 'ok' : 'invalid'})`]), 400); });
+    document.addEventListener('copy', () => write([`[${stamp()}] copy(${String(getSelection()).length} chars)`]));
+    document.addEventListener('visibilitychange', () => write([`[${stamp()}] tab.${document.hidden ? 'hidden' : 'visible'}()`]));
+    let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => write([`[${stamp()}] resize(${innerWidth} x ${innerHeight})`]), 300); });
+
+    function setOpen(open) {
+      document.body.classList.toggle('console-open', open); toggle.setAttribute('aria-expanded', String(open));
+      if (open) log.scrollTop = log.scrollHeight;
+    }
+    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+    setOpen(CONSOLE.openOnWide && innerWidth >= CONSOLE.wideFrom);
+    setInterval(() => (document.getElementById('clock').textContent = stamp()), 1000);
+  </script>
+</body>
+</html>

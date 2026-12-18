@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Phaselock: every client, in phase</title>
+<style>
+  :root { --bg:#04060b; --ink:#eef3ff; --mut:#8d98ae; --line:#151b27; --acc:#3cf2d8; --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Consolas,monospace; --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  * { box-sizing:border-box; }
+  html { background:var(--bg); color-scheme:dark; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 var(--sans); -webkit-font-smoothing:antialiased; }
+  a { color:inherit; }
+  .demo-tag { margin:0; padding:7px 16px; font:12px/1.4 var(--mono); color:#8d98ae; background:#000; text-align:center; border-bottom:1px solid var(--line); }
+  .demo-tag b { color:#eef3ff; font-weight:600; }
+  .hero { position:relative; height:calc(100svh - var(--tagh, 31px)); min-height:600px; overflow:hidden; background:var(--bg); touch-action:pan-y; }
+  .hero canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .hero.nogl { background:radial-gradient(circle at 70% 40%, #0b2a33 0, var(--bg) 60%); }
+  nav { position:relative; z-index:2; display:flex; align-items:center; gap:28px; padding:22px clamp(20px,5vw,72px); font:13px/1 var(--mono); color:var(--mut); }
+  nav .brand { display:flex; align-items:center; gap:10px; color:var(--ink); font:600 15px/1 var(--sans); letter-spacing:-.01em; text-decoration:none; margin-right:auto; }
+  nav .brand svg { width:18px; height:18px; }
+  nav a { text-decoration:none; } nav a:hover { color:var(--ink); }
+  nav .pill { color:var(--ink); border:1px solid #2a3344; padding:9px 14px; border-radius:999px; background:#05070cdd; }
+  .copy { position:absolute; z-index:1; left:clamp(20px,7vw,112px); top:50%; transform:translateY(-54%); max-width:min(660px, calc(100% - 40px)); pointer-events:none; }
+  .copy a, .copy button { pointer-events:auto; }
+  .kicker { margin:0 0 18px; font:12.5px/1 var(--mono); color:var(--acc); letter-spacing:.02em; }
+  .kicker span { color:var(--mut); }
+  h1 { margin:0; font-size:clamp(42px,6.6vw,92px); line-height:.97; letter-spacing:-.045em; font-weight:650; text-wrap:balance; }
+  h1 em { font-style:normal; color:var(--acc); text-shadow:0 0 22px color-mix(in srgb, var(--acc) 45%, transparent); }
+  .sub { margin:22px 0 30px; max-width:30em; font-size:clamp(16px,1.35vw,19px); color:#a7b1c6; }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:22px; }
+  .cta { display:inline-flex; align-items:center; gap:10px; padding:14px 20px; border-radius:10px; background:var(--acc); color:#02130c; font-weight:650; text-decoration:none; box-shadow:0 0 0 1px #ffffff22 inset, 0 0 32px color-mix(in srgb, var(--acc) 35%, transparent); transition:transform .15s ease, box-shadow .15s ease; }
+  .cta:hover { transform:translateY(-1px); box-shadow:0 0 0 1px #ffffff33 inset, 0 0 44px color-mix(in srgb, var(--acc) 55%, transparent); }
+  .cta:focus-visible, button:focus-visible, nav a:focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
+  .ghost { font:13px/1 var(--mono); color:var(--mut); text-decoration:none; } .ghost:hover { color:var(--ink); }
+  .hud { position:absolute; z-index:2; right:clamp(20px,5vw,72px); bottom:26px; display:flex; align-items:center; gap:16px; font:12px/1 var(--mono); color:#6f7a90; }
+  .hud output { font-variant-numeric:tabular-nums; }
+  .hud b { color:#c9d2e3; font-weight:500; }
+  #pause { font:12px/1 var(--mono); color:var(--ink); background:#05070c; border:1px solid #2a3344; border-radius:999px; padding:9px 14px; cursor:pointer; }
+  #pause:hover { border-color:#4a566c; }
+  main { padding:96px clamp(20px,7vw,112px) 120px; max-width:1360px; }
+  main h2 { margin:0 0 12px; font-size:clamp(28px,3.2vw,42px); letter-spacing:-.03em; line-height:1.05; font-weight:620; max-width:20em; }
+  main > p { margin:0 0 48px; color:#a7b1c6; max-width:38em; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .card { background:var(--bg); padding:28px 26px 30px; }
+  .card .k { font:12px/1 var(--mono); color:var(--acc); margin:0 0 18px; }
+  .card h3 { margin:0 0 8px; font-size:19px; letter-spacing:-.015em; font-weight:620; }
+  .card p { margin:0; color:#8d98ae; font-size:15px; }
+  footer { padding:28px clamp(20px,7vw,112px); border-top:1px solid var(--line); font:12px/1.4 var(--mono); color:#5d677b; display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+  nav .links { display:contents; }
+  @media (max-width:640px) { nav .links { display:none; } .copy { top:auto; bottom:92px; transform:none; } .hud { left:20px; right:20px; justify-content:space-between; } .hud output { font-size:11px; } }
+
+</style>
+</head>
+<body>
+<p class="demo-tag"><b>Cyclic automaton</b> · random noise organises itself into rotating spiral waves. Move your pointer over the field to stir in fresh noise.</p>
+<header class="hero">
+  <canvas aria-hidden="true"></canvas>
+  <nav>
+    <a class="brand" href="#"><svg viewBox="0 0 18 18" aria-hidden="true"><g fill="var(--acc)"><rect x="1" y="1" width="4" height="4"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="1" width="4" height="4" opacity=".5"/><rect x="1" y="13" width="4" height="4" opacity=".5"/><rect x="13" y="13" width="4" height="4"/></g></svg>Phaselock</a>
+    <span class="links"><a href="#">Engine</a><a href="#">Docs</a><a href="#">Pricing</a><a href="#">Status</a><a class="pill" href="#">Sign in</a></span>
+  </nav>
+  <div class="copy">
+    <p class="kicker">// realtime sync engine <span>14 regions</span></p>
+    <h1>Every client, <em>in phase.</em></h1>
+    <p class="sub">Phaselock keeps shared state in step across every device in a session. Edits ripple outwards in milliseconds and settle into one consistent order, however noisy the network.</p>
+    <div class="actions"><a class="cta" href="#">Start building <span aria-hidden="true">→</span></a><a class="ghost" href="#">$ npm i @phaselock/client</a></div>
+  </div>
+  <div class="hud"><output id="readout" aria-live="off"></output><button id="pause" type="button" aria-pressed="false">Pause</button></div>
+</header>
+<main>
+  <h2>Order out of noise.</h2>
+  <p>Conflicting edits arrive out of order. Phaselock lets each one advance only when a neighbour is already ahead, so a whole session falls into step on its own.</p>
+  <div class="cards">
+    <div class="card"><p class="k">01 / order</p><h3>Deterministic merges</h3><p>Every replica applies the same edits in the same order. No last-write-wins surprises.</p></div>
+    <div class="card"><p class="k">02 / relay</p><h3>Edges in 14 regions</h3><p>Clients connect to the nearest relay; relays gossip in rings so no region waits on another.</p></div>
+    <div class="card"><p class="k">03 / resume</p><h3>Offline catch-up</h3><p>A device that drops off replays what it missed in one pass and rejoins the wave already in step.</p></div>
+  </div>
+</main>
+<footer><span>© 2026 Phaselock Inc.</span><span>p50 fan-out 38 ms</span></footer>
+<script id="sim">
+// ==== SIM: cyclic cellular automaton (14 states, Moore range 1, threshold 1) on a torus ====
+function makeSim(W, H) {
+  const N = W * H, K = 14;
+  let cur = new Uint8Array(N), nxt = new Uint8Array(N);
+  const out = new Uint8Array(N * 2), col = new Uint8Array(W), hist = new Int32Array(K);
+  // state -> glow: state 0 is the wave crest, the next states are its fading tail
+  const LI = new Uint8Array(K), LH = new Uint8Array(K);
+  for (let s = 0; s < K; s++) { LI[s] = Math.round(255 * Math.exp(-s * .62)); LH[s] = Math.round(255 * Math.min(1, .2 + s * .12)); }
+  const S = { gen: 0, moving: 0, perturbs: 0, stillFor: 0, periodicFor: 0 };
+  const rng = Math.random, wrap = (x, y) => ((y % H + H) % H) * W + ((x % W + W) % W);
+  const put = (i, s) => { cur[i] = s; out[2 * i] = LI[s]; out[2 * i + 1] = LH[s]; };
+  function patch(cx, cy, r) { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) put(wrap(cx + x, cy + y), (rng() * K) | 0); }
+  function step() {
+    let moved = 0, hash = 0;
+    for (let y = 0; y < H; y++) {
+      const r0 = ((y + H - 1) % H) * W, r1 = y * W, r2 = ((y + 1) % H) * W;
+      for (let x = 0; x < W; x++) {
+        const xm = x ? x - 1 : W - 1, xp = x < W - 1 ? x + 1 : 0, i = r1 + x, s = cur[i], n = s === K - 1 ? 0 : s + 1;
+        let v = s;
+        if (cur[r0 + xm] === n || cur[r0 + x] === n || cur[r0 + xp] === n || cur[r1 + xm] === n || cur[r1 + xp] === n || cur[r2 + xm] === n || cur[r2 + x] === n || cur[r2 + xp] === n) { v = n; moved++; }
+        nxt[i] = v; out[2 * i] = LI[v]; out[2 * i + 1] = LH[v];
+        hash = (hash + Math.imul(v + 1, Math.imul(i + 1, 2654435761))) | 0;
+      }
+    }
+    const t = cur; cur = nxt; nxt = t;
+    S.moving = moved / N;
+    // dead ends: frozen board, or one fixed cycle repeating for a long time -> stir in a noise patch
+    S.stillFor = moved < N * .002 ? S.stillFor + 1 : 0;
+    S.periodicFor = hist[S.gen % K] === hash ? S.periodicFor + 1 : 0; hist[S.gen % K] = hash;
+    S.gen++;
+    if (S.stillFor > 8 || S.periodicFor > 400) { S.perturbs++; S.stillFor = S.periodicFor = 0; patch((rng() * W) | 0, (rng() * H) | 0, 7); }
+  }
+  function poke(cx, cy, r, k) { for (let n = 0; n < k * 3; n++) { const a = rng() * 6.283, d = Math.sqrt(rng()) * r; put(wrap(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d)), (rng() * K) | 0); } }
+  for (let i = 0; i < N; i++) put(i, (rng() * K) | 0);
+  return { W, H, out, step, poke, stats: S, get cur() { return cur; } };
+}
+const SIM_STEP_HZ = 15; // generations per second (speed setting)
+const PREWARM = 90;
+const READOUT = s => `gen <b>${s.gen.toLocaleString('en-GB')}</b> \u00b7 14 states \u00b7 in motion <b>${Math.round(s.moving * 100)}%</b>`;
+function SELFTEST() { const s = makeSim(8, 8); s.cur.fill(0); s.cur[9] = 1; s.step(); console.log('[cells] cyclic self-test', s.cur[0] === 1 && s.cur[18] === 1 && s.cur[9] === 1 && s.cur[36] === 0 ? 'PASS' : 'FAIL'); }
+
+</script>
+<script>
+// ==== shared renderer: cells + neon glow (WebGL2), fixed-rate sim, 60 fps interpolation ====
+(() => {
+  const hero = document.querySelector('.hero'), cv = hero.querySelector('canvas'), btn = document.getElementById('pause');
+  const copy = hero.querySelector('.copy'), DEBUG = /[?&]debug\b/.test(location.search);
+  const gl = cv.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
+  if (!gl) { hero.classList.add('nogl'); return; }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // degrade ladder, only ever walks down: [pixel-ratio cap, cell pitch in CSS px (cell + 1px gap)]
+  const LEVELS = [[2, 6], [1.5, 6], [1, 6], [1, 7], [1, 8]];
+  // the simulation runs in a worker so a slow generation never blocks a frame
+  const worker = new Worker(URL.createObjectURL(new Blob([document.getElementById('sim').textContent + `
+    let sim = null, id = 0;
+    onmessage = ({ data: m }) => {
+      if (m.init) { id = m.id; sim = makeSim(m.w, m.h); for (let i = 0; i < m.prewarm; i++) sim.step(); }
+      else { if (m.id !== id) return; sim.step(); }
+      for (const p of m.pokes || []) sim.poke(p[0], p[1], p[2], p[3]);
+      const b = m.buf && m.buf.byteLength === sim.out.length ? new Uint8Array(m.buf) : new Uint8Array(sim.out.length);
+      b.set(sim.out); postMessage({ id, out: b, stats: Object.assign({}, sim.stats) }, [b.buffer]);
+    };`], { type: 'text/javascript' })));
+  let simId = 0, pending = null, waiting = false, spare = null, stats = {}, pokes = [];
+  worker.onmessage = ({ data: m }) => { if (m.id !== simId) return; waiting = false; stats = m.stats; if (pending) spare = pending.buffer; pending = m.out; if (initWait) { initWait = false; for (const t of st) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gw, gh, gl.RG, gl.UNSIGNED_BYTE, pending); } spare = pending.buffer; pending = null; frameOnce(); if (running) request(); } };
+  let initWait = false;
+  function request() { if (waiting || pending || initWait) return; waiting = true; worker.postMessage({ id: simId, pokes, buf: spare }, spare ? [spare] : []); spare = null; pokes = []; }
+  // swap in the generation the worker delivered; false if it is not here yet
+  function take() { if (!pending) return false; st.reverse(); gl.bindTexture(gl.TEXTURE_2D, st[1]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gw, gh, gl.RG, gl.UNSIGNED_BYTE, pending); spare = pending.buffer; pending = null; return true; }
+  let level = 0, gw = 0, gh = 0, pitch = 6, dpr = 1, cw = 0, ch = 0;
+  const VS = `#version 300 es
+  void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); gl_Position = vec4(p*2.-1., 0., 1.); }`;
+  const EMIT = `#version 300 es
+  precision highp float; uniform sampler2D uPrev, uCur, uPal; uniform float uT, uTime, uFeather; uniform vec4 uMask; out vec4 o;
+  void main(){ ivec2 c = ivec2(gl_FragCoord.xy); vec2 p = texelFetch(uPrev, c, 0).rg, q = texelFetch(uCur, c, 0).rg;
+    vec2 cell = gl_FragCoord.xy;
+    float drift = .05*sin(cell.x*.019 + uTime*.11) + .04*sin(cell.y*.031 - uTime*.08 + cell.x*.006);
+    vec3 a = texture(uPal, vec2(p.g + drift, .5)).rgb * p.r, b = texture(uPal, vec2(q.g + drift, .5)).rgb * q.r;
+    vec3 col = mix(a, b, uT);
+    vec2 d = max(max(uMask.xy - cell, cell - uMask.zw), 0.);
+    o = vec4(col * mix(.13, 1., smoothstep(0., uFeather, length(d))), 1.); }`;
+  const BLUR = `#version 300 es
+  precision highp float; uniform sampler2D uSrc; uniform vec2 uDir, uInv; out vec4 o;
+  void main(){ vec2 uv = gl_FragCoord.xy * uInv; vec3 s = texture(uSrc, uv).rgb * .2;
+    s += (texture(uSrc, uv + uDir).rgb + texture(uSrc, uv - uDir).rgb) * .18;
+    s += (texture(uSrc, uv + 2.*uDir).rgb + texture(uSrc, uv - 2.*uDir).rgb) * .13;
+    s += (texture(uSrc, uv + 3.*uDir).rgb + texture(uSrc, uv - 3.*uDir).rgb) * .08;
+    s += (texture(uSrc, uv + 4.*uDir).rgb + texture(uSrc, uv - 4.*uDir).rgb) * .04; o = vec4(s, 1.); }`;
+  const COMP = `#version 300 es
+  precision highp float; uniform sampler2D uE, uTight, uWide; uniform vec2 uRes, uGrid; uniform float uPitch, uCell, uTop; out vec4 o;
+  void main(){ vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+    vec2 cp = px / uPitch; ivec2 c = min(ivec2(cp), ivec2(uGrid) - 1); vec2 f = (cp - floor(cp)) * uPitch;
+    float m = clamp(uCell - f.x + .5, 0., 1.) * clamp(uCell - f.y + .5, 0., 1.);
+    vec3 e = texelFetch(uE, c, 0).rgb;
+    float l = max(e.r, max(e.g, e.b));
+    vec3 core = (e + vec3(l*l*l) * .55) * m * 1.35;
+    vec2 uv = cp / uGrid;
+    vec3 col = vec3(.020, .028, .045) * m + core + texture(uTight, uv).rgb * 1.25 + texture(uWide, uv).rgb * 1.6;
+    col = 1. - exp(-col * 1.15);
+    float v = smoothstep(uRes.y, uRes.y * .72, px.y) * mix(.22, 1., smoothstep(0., uTop, px.y));
+    o = vec4(mix(vec3(.016, .02, .032), col + vec3(.016, .02, .032), v), 1.); }`;
+  function prog(fs) {
+    const p = gl.createProgram();
+    for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); }
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+    return { p, u };
+  }
+  const P = { emit: prog(EMIT), blur: prog(BLUR), comp: prog(COMP) };
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  function tex(w, h, ifmt, fmt, filter, data) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, gl.UNSIGNED_BYTE, data || null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function target(w, h) { const t = tex(w, h, gl.RGBA8, gl.RGBA, gl.LINEAR), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h }; }
+  // neon palette ramp: mint, cyan, electric blue, violet, magenta, amber
+  const STOPS = [[0, 25, 255, 163], [.25, 24, 224, 255], [.48, 50, 110, 255], [.66, 150, 60, 255], [.84, 255, 47, 180], [1, 255, 176, 46]], pal = new Uint8Array(256 * 4);
+  for (let i = 0; i < 256; i++) { const x = i / 255; let k = 0; while (STOPS[k + 1][0] < x) k++; const a = STOPS[k], b = STOPS[k + 1], t = (x - a[0]) / (b[0] - a[0]); for (let j = 0; j < 3; j++) pal[i * 4 + j] = a[j + 1] + (b[j + 1] - a[j + 1]) * t; pal[i * 4 + 3] = 255; }
+  const palTex = tex(256, 1, gl.RGBA8, gl.RGBA, gl.LINEAR, pal);
+  let st = [], E, T1, T2, W1, W2, mask = [0, 0, 0, 0];
+  function build() {
+    document.documentElement.style.setProperty('--tagh', document.querySelector('.demo-tag').offsetHeight + 'px');
+    const [cap, pt] = LEVELS[level], r = hero.getBoundingClientRect();
+    dpr = Math.min(devicePixelRatio || 1, cap); pitch = pt;
+    cw = Math.max(1, Math.round(r.width * dpr)); ch = Math.max(1, Math.round(r.height * dpr));
+    cv.width = cw; cv.height = ch;
+    const nw = Math.ceil(r.width / pitch), nh = Math.ceil(r.height / pitch);
+    if (nw !== gw || nh !== gh) {
+      // shortcut: a resize restarts the simulation instead of carrying the old board over; fine for a hero
+      gw = nw; gh = nh; simId++; pending = spare = null; waiting = false; initWait = true; pokes = [];
+      worker.postMessage({ init: true, id: simId, w: gw, h: gh, prewarm: reduced.matches ? PREWARM : 0 });
+      for (const t of st) gl.deleteTexture(t);
+      for (const o of [E, T1, T2, W1, W2]) if (o) { gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); }
+      st = [tex(gw, gh, gl.RG8, gl.RG, gl.NEAREST), tex(gw, gh, gl.RG8, gl.RG, gl.NEAREST)];
+      E = target(gw, gh); T1 = target(gw, gh); T2 = target(gw, gh);
+      const ww = Math.ceil(gw / 3), wh = Math.ceil(gh / 3); W1 = target(ww, wh); W2 = target(ww, wh);
+    }
+    const c = copy.getBoundingClientRect();
+    mask = [(c.left - r.left) / pitch, (c.top - r.top) / pitch, (c.right - r.left) / pitch, (c.bottom - r.top) / pitch];
+  }
+  function pass(pr, out, bind, set) {
+    gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null); gl.viewport(0, 0, out ? out.w : cw, out ? out.h : ch);
+    bind.forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(pr.u[name], i); });
+    set(pr.u); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function draw(t, time) {
+    pass(P.emit, E, [['uPrev', st[0]], ['uCur', st[1]], ['uPal', palTex]], u => { gl.uniform1f(u.uT, t); gl.uniform1f(u.uTime, time); gl.uniform1f(u.uFeather, 9); gl.uniform4fv(u.uMask, mask); });
+    pass(P.blur, T1, [['uSrc', E.t]], u => { gl.uniform2f(u.uDir, .55 / gw, 0); gl.uniform2f(u.uInv, 1 / gw, 1 / gh); });
+    pass(P.blur, T2, [['uSrc', T1.t]], u => { gl.uniform2f(u.uDir, 0, .55 / gh); gl.uniform2f(u.uInv, 1 / gw, 1 / gh); });
+    pass(P.blur, W1, [['uSrc', E.t]], u => { gl.uniform2f(u.uDir, 3 / gw, 0); gl.uniform2f(u.uInv, 1 / W1.w, 1 / W1.h); });
+    pass(P.blur, W2, [['uSrc', W1.t]], u => { gl.uniform2f(u.uDir, 0, 1 / W1.h); gl.uniform2f(u.uInv, 1 / W2.w, 1 / W2.h); });
+    pass(P.comp, null, [['uE', E.t], ['uTight', T2.t], ['uWide', W2.t]], u => { gl.uniform2f(u.uRes, cw, ch); gl.uniform2f(u.uGrid, gw, gh); gl.uniform1f(u.uPitch, pitch * dpr); gl.uniform1f(u.uCell, (pitch - 1) * dpr); gl.uniform1f(u.uTop, 120 * dpr); });
+  }
+  // pointer: a lagging cursor that disturbs cells near it
+  const ptr = { x: 0, y: 0, sx: 0, sy: 0, on: false, moved: 0 };
+  addEventListener('pointermove', e => { const r = hero.getBoundingClientRect(); ptr.x = (e.clientX - r.left) / pitch; ptr.y = (e.clientY - r.top) / pitch; if (!ptr.on) { ptr.sx = ptr.x; ptr.sy = ptr.y; } ptr.on = ptr.x >= 0 && ptr.y >= 0 && ptr.x < gw && ptr.y < gh; }, { passive: true });
+  hero.addEventListener('pointerleave', () => { ptr.on = false; });
+  hero.addEventListener('pointerdown', e => { if (e.target.closest('a,button')) return; const r = hero.getBoundingClientRect(); pokes.push([(e.clientX - r.left) / pitch, (e.clientY - r.top) / pitch, 4.5, 26]); });
+  function pointerTick() {
+    if (!ptr.on) return;
+    const dx = ptr.x - ptr.sx, dy = ptr.y - ptr.sy; ptr.sx += dx * .22; ptr.sy += dy * .22;
+    const sp = Math.hypot(dx, dy) * .22; ptr.moved += sp;
+    if (ptr.moved > .6) { pokes.push([ptr.sx, ptr.sy, 3.2, Math.min(5, 1 + ptr.moved * .8) | 0]); ptr.moved = 0; }
+  }
+  // loop
+  const stepMs = 1000 / SIM_STEP_HZ; let acc = 0, last = 0, raf = 0, running = false, paused = reduced.matches, visible = true, t0 = performance.now();
+  const ft = []; let slow = 0, lastR = 0; const readout = document.getElementById('readout');
+  function frame(now) {
+    raf = requestAnimationFrame(frame); const w0 = performance.now();
+    const dt = last ? now - last : 16.7; last = now;
+    acc += Math.min(dt, 100);
+    if (acc >= stepMs) { if (take()) { acc = Math.min(acc - stepMs, stepMs); request(); } else acc = stepMs; } // worker late: hold the last frame
+    else request();
+    pointerTick();
+    if (now - lastR > 250) { lastR = now; readout.innerHTML = READOUT(stats); }
+    const t = acc / stepMs; draw(t * t * (3 - 2 * t), (now - t0) / 1000);
+    if (DEBUG) (window.__work ||= []).push(performance.now() - w0);
+    // adapt: if frames run long for a few seconds, step down a level (never back up)
+    ft.push(dt); if (ft.length >= 90) { const s = ft.sort((a, b) => a - b), med = s[45], p90 = s[81]; ft.length = 0;
+      if ((med > 21 || p90 > 34) && ++slow >= 2 && level < LEVELS.length - 1) { level++; slow = 0; build(); if (DEBUG) console.log('[cells] degrade to level', level, LEVELS[level]); } else if (med <= 21 && p90 <= 34) slow = 0; }
+  }
+  function frameOnce() { if (initWait) return; readout.innerHTML = READOUT(stats); draw(1, (performance.now() - t0) / 1000); }
+  function update() {
+    const want = visible && !document.hidden && !paused;
+    if (want && !running) { running = true; last = 0; raf = requestAnimationFrame(frame); }
+    else if (!want && running) { running = false; cancelAnimationFrame(raf); }
+    btn.textContent = paused ? 'Play' : 'Pause'; btn.setAttribute('aria-pressed', String(paused));
+  }
+  btn.addEventListener('click', () => { paused = !paused; update(); });
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; update(); }).observe(hero);
+  document.addEventListener('visibilitychange', update);
+  reduced.addEventListener('change', () => { paused = reduced.matches; update(); });
+  let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { build(); if (!running) frameOnce(); }, 120); }).observe(hero);
+  build();
+  update();
+  window.__stats = () => Object.assign({ level, grid: gw + 'x' + gh, dpr }, stats);
+  if (DEBUG) { SELFTEST(); setInterval(() => console.log('[cells]', JSON.stringify(window.__stats())), 5000); }
+})();
+
+</script>
+</body>
+</html>

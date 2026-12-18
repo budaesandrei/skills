@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balance pricing</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --card: #fffdf9;
+    --ink: #17181c;
+    --muted: #63656d;
+    --line: rgba(23, 24, 28, .1);
+    --brass: #a8834a;
+    --brass-deep: #7c5f31;
+    --green: #1d6b57;
+    --green-soft: #e3efe9;
+    --font: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  .demo-note {
+    font-size: 13px; color: var(--muted); padding: 10px 24px; border-bottom: 1px solid var(--line);
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; background: #ece9e1;
+  }
+  .demo-note strong { color: var(--ink); font-weight: 600; }
+
+  section { max-width: 1120px; margin: 0 auto; padding: 64px 20px 80px; }
+  .head { text-align: center; max-width: 620px; margin: 0 auto; }
+  .kicker { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--brass-deep); }
+  h2 { font-size: clamp(32px, 4.6vw, 50px); letter-spacing: -.03em; line-height: 1.05; margin: 12px 0 14px; }
+  .head p { color: var(--muted); font-size: 17px; line-height: 1.55; margin: 0; }
+
+  .seats {
+    margin: 36px auto 0; max-width: 560px; background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px 22px 20px; box-shadow: 0 1px 2px rgba(0,0,0,.03);
+  }
+  .seats-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .seats label { font-weight: 600; font-size: 15px; }
+  .seats output { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .seats output small { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+  .scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 10px 0 0; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--brass) var(--p, 10%), #e4dfd4 var(--p, 10%)); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: #e4dfd4; }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--brass); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #d9bd8b, var(--brass) 55%, var(--brass-deep)); border: 2px solid #fff;
+    box-shadow: 0 2px 6px rgba(80, 55, 20, .35);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff;
+    background: radial-gradient(circle at 35% 30%, #d9bd8b, var(--brass) 55%, var(--brass-deep)); box-shadow: 0 2px 6px rgba(80, 55, 20, .35);
+  }
+  input[type=range]:focus-visible { outline: 3px solid var(--green); outline-offset: 4px; border-radius: 6px; }
+
+  .rig { position: relative; margin-top: 8px; }
+  .rig svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+
+  .plan {
+    position: absolute; left: 0; top: 0; width: var(--cw, 300px); transform-origin: 50% 0;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 22px 22px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 14px 30px -18px rgba(40, 30, 10, .25);
+    transition: border-color .25s, box-shadow .25s; will-change: transform;
+  }
+  .plan::before { /* the eyelet the spring hooks into */
+    content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; margin-left: -6px;
+    border-radius: 50%; border: 2.5px solid var(--brass-deep); background: var(--bg);
+  }
+  .plan.rec { border-color: var(--green); box-shadow: 0 0 0 1px var(--green), 0 24px 44px -22px rgba(29, 107, 87, .45); }
+  .badge {
+    position: absolute; top: 14px; right: 14px; font-size: 12px; font-weight: 600; color: var(--green); background: var(--green-soft);
+    padding: 4px 9px; border-radius: 999px; opacity: 0; transform: translateY(-3px); transition: opacity .2s, transform .2s;
+  }
+  .plan.rec .badge { opacity: 1; transform: none; }
+  .plan h3 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  .plan .for { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+  .price { margin-top: 18px; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+  .price b { font-size: 40px; letter-spacing: -.03em; line-height: 1; }
+  .price span { color: var(--muted); font-size: 14px; }
+  .total { margin-top: 8px; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; min-height: 20px; }
+  .total.dim { color: var(--muted); }
+  .plan ul { list-style: none; margin: 18px 0 20px; padding: 16px 0 0; border-top: 1px solid var(--line); display: grid; gap: 9px; font-size: 14px; }
+  .plan li { display: flex; gap: 9px; align-items: flex-start; line-height: 1.35; }
+  .plan li::before { content: ""; flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; background: var(--green-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2 4-4.4' fill='none' stroke='%231d6b57' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; }
+  .choose {
+    width: 100%; font: inherit; font-size: 15px; font-weight: 600; padding: 12px 14px; border-radius: 11px; cursor: pointer;
+    border: 1px solid rgba(23,24,28,.18); background: #fff; color: var(--ink); transition: background .2s, color .2s, border-color .2s;
+  }
+  .choose:hover { border-color: rgba(23,24,28,.4); }
+  .plan.rec .choose { background: var(--green); color: #fff; border-color: var(--green); }
+  .plan.rec .choose:hover { background: #155544; }
+  .choose:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  .fine { text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 8px; }
+  .mobile-features { display: none; }
+
+  @media (max-width: 760px) {
+    section { padding: 40px 14px 56px; }
+    .plan { padding: 14px 10px 12px; border-radius: 14px; }
+    .plan ul, .plan .for { display: none; }
+    .plan h3 { font-size: 14px; }
+    .badge { position: static; display: inline-block; margin-bottom: 6px; font-size: 10.5px; padding: 3px 7px; opacity: .0; }
+    .plan.rec .badge { opacity: 1; }
+    .price { margin-top: 8px; flex-direction: column; gap: 2px; }
+    .price b { font-size: 26px; }
+    .price span { font-size: 11.5px; }
+    .total { font-size: 11.5px; line-height: 1.3; min-height: 30px; }
+    .choose { font-size: 13px; padding: 9px 6px; margin-top: 10px; }
+    .mobile-features { display: block; margin: 0 auto; max-width: 560px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+    .mobile-features h4 { margin: 0 0 10px; font-size: 14px; }
+    .mobile-features ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
+  }
+</style>
+</head>
+<body>
+<div class="demo-note"><strong>Balance pricing</strong><span>Drag the seat slider and watch the beam pick a plan. Brush a plan with your pointer.</span></div>
+
+<section aria-labelledby="pricing-title">
+  <div class="head">
+    <div class="kicker">Pricing</div>
+    <h2 id="pricing-title">Pay for the seats you use.</h2>
+    <p>Every plan includes unlimited projects and guests. Tell us how big your team is and we will point you to the right one.</p>
+  </div>
+
+  <div class="seats">
+    <div class="seats-top">
+      <label for="seat-range">How many people need a seat?</label>
+      <output id="seat-out" for="seat-range" aria-live="polite">12<small>seats</small></output>
+    </div>
+    <input id="seat-range" type="range" min="1" max="200" value="12" step="1" aria-describedby="seat-scale">
+    <div class="scale" id="seat-scale"><span>1</span><span>50</span><span>100</span><span>150</span><span>200</span></div>
+  </div>
+
+  <div class="rig" id="rig">
+    <svg id="svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="beamg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdae78"/><stop offset=".5" stop-color="#a8834a"/><stop offset="1" stop-color="#7c5f31"/></linearGradient>
+      </defs>
+      <line id="rod" stroke="#7c5f31" stroke-width="2.5" stroke-linecap="round"/>
+      <g id="beam">
+        <rect id="beamRect" rx="5" fill="url(#beamg)"/>
+      </g>
+      <g id="coils" fill="none" stroke="#7c5f31" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"></g>
+      <circle id="pivot" r="7" fill="#f5f3ee" stroke="#7c5f31" stroke-width="2.5"/>
+      <g id="hooks" fill="#7c5f31"></g>
+    </svg>
+
+    <article class="plan" data-plan="0">
+      <span class="badge">Best fit</span>
+      <h3>Starter</h3>
+      <p class="for">For small teams, up to 10 seats</p>
+      <div class="price"><b>£9</b><span>per seat / month</span></div>
+      <div class="total"></div>
+      <ul><li>Unlimited projects</li><li>Shared inbox and tasks</li><li>Email support</li><li>7-day version history</li></ul>
+      <button class="choose" type="button">Choose Starter</button>
+    </article>
+    <article class="plan" data-plan="1">
+      <span class="badge">Best fit</span>
+      <h3>Team</h3>
+      <p class="for">For growing teams, 11 to 50 seats</p>
+      <div class="price"><b>£15</b><span>per seat / month</span></div>
+      <div class="total"></div>
+      <ul><li>Everything in Starter</li><li>Roles and permissions</li><li>Integrations and API</li><li>90-day version history</li></ul>
+      <button class="choose" type="button">Choose Team</button>
+    </article>
+    <article class="plan" data-plan="2">
+      <span class="badge">Best fit</span>
+      <h3>Business</h3>
+      <p class="for">For organisations, 51 seats and up</p>
+      <div class="price"><b>£22</b><span>per seat / month</span></div>
+      <div class="total"></div>
+      <ul><li>Everything in Team</li><li>SSO and SCIM</li><li>Audit log and data residency</li><li>Named success manager</li></ul>
+      <button class="choose" type="button">Choose Business</button>
+    </article>
+  </div>
+
+  <div class="mobile-features" id="mfeat" aria-live="polite"></div>
+  <p class="fine">Prices exclude VAT. Billed monthly; save 15% when you pay yearly.</p>
+</section>
+
+<script>
+(() => {
+  const PLANS = [
+    { name: 'Starter', price: 9, min: 1, max: 10 },
+    { name: 'Team', price: 15, min: 11, max: 50 },
+    { name: 'Business', price: 22, min: 51, max: Infinity },
+  ];
+  const range = document.getElementById('seat-range');
+  const out = document.getElementById('seat-out');
+  const rig = document.getElementById('rig');
+  const cards = [...document.querySelectorAll('.plan')];
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const rod = document.getElementById('rod'), beam = document.getElementById('beam'), beamRect = document.getElementById('beamRect');
+  const pivotEl = document.getElementById('pivot'), coilsG = document.getElementById('coils'), hooksG = document.getElementById('hooks');
+  const mfeat = document.getElementById('mfeat');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+
+  const coils = cards.map(() => coilsG.appendChild(document.createElementNS(svgNS, 'polyline')));
+  const hooks = cards.map(() => { const c = document.createElementNS(svgNS, 'circle'); c.setAttribute('r', 3.5); return hooksG.appendChild(c); });
+
+  // physical state
+  const S = { th: 0, thv: 0, tht: 0 };
+  const P = cards.map(() => ({ e: 0, ev: 0, et: 0, ph: 0, phv: 0, hx: null, hxv: 0 }));
+  let geo = {}, rec = -1, raf = 0, last = 0;
+
+  const fit = n => PLANS.findIndex(p => n >= p.min && n <= p.max);
+
+  function measure() {
+    const W = rig.clientWidth;
+    const compact = W < 700;
+    const cw = compact ? Math.floor((W - 12) / 3) : Math.min(310, Math.floor((W - 60) / 3));
+    cards.forEach(c => c.style.setProperty('--cw', cw + 'px'));
+    const ch = Math.max(...cards.map(c => c.offsetHeight));
+    const arm = cw + (compact ? 6 : 26);
+    const top = compact ? 54 : 70, L0 = compact ? 34 : 48, drop = compact ? 34 : 52;
+    geo = { W, cx: W / 2, py: top, arm, cw, ch, L0, drop, compact };
+    rig.style.height = (top + arm * .08 + L0 + drop + ch + (compact ? 24 : 40)) + 'px';
+    rod.setAttribute('x1', W / 2); rod.setAttribute('y1', -8); rod.setAttribute('x2', W / 2); rod.setAttribute('y2', top);
+    beamRect.setAttribute('x', W / 2 - arm - 22); beamRect.setAttribute('y', top - 5);
+    beamRect.setAttribute('width', 2 * arm + 44); beamRect.setAttribute('height', 10);
+    pivotEl.setAttribute('cx', W / 2); pivotEl.setAttribute('cy', top);
+  }
+
+  function update(fromInput) {
+    const n = +range.value;
+    range.style.setProperty('--p', ((n - 1) / 199 * 100) + '%');
+    out.firstChild.nodeValue = n;
+    out.querySelector('small').textContent = n === 1 ? 'seat' : 'seats';
+    const r = fit(n);
+    cards.forEach((c, i) => {
+      const p = PLANS[i], t = c.querySelector('.total');
+      if (n >= p.min && n <= p.max) { t.textContent = `${gbp.format(n * p.price)} a month for ${n}`; t.classList.remove('dim'); }
+      else if (n > p.max) { t.textContent = `Up to ${p.max} seats`; t.classList.add('dim'); }
+      else { t.textContent = `From ${p.min} seats`; t.classList.add('dim'); }
+      c.classList.toggle('rec', i === r);
+      c.querySelector('.badge').textContent = geo.compact ? 'Best fit' : `Best fit for ${n}`;
+    });
+    if (r !== rec) {
+      rec = r;
+      const lis = [...cards[r].querySelectorAll('li')].map(l => `<li>${l.textContent}</li>`).join('');
+      mfeat.innerHTML = `<h4>${PLANS[r].name} includes</h4><ul>${lis}</ul>`;
+    }
+    // where in the plan's range we are: the heavier the team, the further it leans
+    const p = PLANS[r], hi = Math.min(p.max, 200);
+    const frac = hi > p.min ? (n - p.min) / (hi - p.min) : 1;
+    S.tht = (r - 1) * (.042 + .022 * frac) + (r === 1 ? (frac - .5) * .016 : 0);
+    P.forEach((q, i) => q.et = i === r ? geo.drop * (.78 + .22 * frac) : 0);
+    kick();
+  }
+
+  function place() {
+    const { cx, py, arm, cw, L0 } = geo;
+    beam.setAttribute('transform', `rotate(${S.th * 180 / Math.PI} ${cx} ${py})`);
+    const cos = Math.cos(S.th), sin = Math.sin(S.th);
+    P.forEach((q, i) => {
+      const x = (i - 1) * arm, hx = cx + x * cos, hy = py + x * sin;
+      const L = L0 + q.e;
+      const tx = hx + Math.sin(q.ph) * L, ty = hy + Math.cos(q.ph) * L;
+      cards[i].style.transform = `translate(${(tx - cw / 2).toFixed(2)}px, ${ty.toFixed(2)}px) rotate(${(-q.ph * 180 / Math.PI).toFixed(3)}deg)`;
+      hooks[i].setAttribute('cx', hx); hooks[i].setAttribute('cy', hy);
+      // a coil spring from hook to eyelet; more stretch, more open coils
+      const pts = [`${hx},${hy}`];
+      const dx = tx - hx, dy = ty - hy - 6, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      const lead = 6, turns = Math.max(3, Math.min(9, Math.round((len - 12) / 7)));
+      for (let k = 0; k <= turns * 2; k++) {
+        const f = lead / len + (1 - 2 * lead / len) * (k / (turns * 2));
+        const s = k === 0 || k === turns * 2 ? 0 : (k % 2 ? 5 : -5);
+        pts.push(`${(hx + dx * f + nx * s).toFixed(1)},${(hy + dy * f + ny * s).toFixed(1)}`);
+      }
+      pts.push(`${tx},${ty - 6}`);
+      coils[i].setAttribute('points', pts.join(' '));
+    });
+  }
+
+  function step(dt) {
+    const kT = 26, cT = 2 * Math.sqrt(kT) * .22;
+    S.thv += (kT * (S.tht - S.th) - cT * S.thv) * dt; S.th += S.thv * dt;
+    const { cx, arm } = geo, cos = Math.cos(S.th);
+    let energy = Math.abs(S.thv) + Math.abs(S.tht - S.th) * 4;
+    P.forEach((q, i) => {
+      const kE = 70, cE = 2 * Math.sqrt(kE) * .28;
+      q.ev += (kE * (q.et - q.e) - cE * q.ev) * dt; q.e += q.ev * dt;
+      // pendulum driven by the hook's sideways acceleration
+      const hx = cx + (i - 1) * arm * cos;
+      const v = q.hx === null ? 0 : (hx - q.hx) / dt, a = (v - q.hxv) / dt;
+      q.hx = hx; q.hxv = v;
+      const L = geo.L0 + q.e + geo.ch * .5, g = 2200;
+      q.phv += (-(g / L) * Math.sin(q.ph) - 1.1 * q.phv - a / L) * dt;
+      q.ph += q.phv * dt;
+      const lim = .055; // keep the cards readable: never more than ~3 degrees
+      if (q.ph > lim) { q.ph = lim; q.phv *= -.3; } else if (q.ph < -lim) { q.ph = -lim; q.phv *= -.3; }
+      energy += Math.abs(q.ev) * .05 + Math.abs(q.et - q.e) * .05 + Math.abs(q.phv) + Math.abs(q.ph) * 3;
+    });
+    return energy;
+  }
+
+  function tick(now) {
+    raf = 0;
+    const t = now / 1000, dt = Math.min(1 / 30, last ? t - last : 1 / 60); last = t;
+    // two half steps keep the stiff spring stable on slow frames
+    step(dt / 2); const en = step(dt / 2);
+    place();
+    if (en > .002) raf = requestAnimationFrame(tick);
+  }
+  function kick() {
+    if (reduce.matches) { snap(); return; }
+    if (!raf) { last = 0; raf = requestAnimationFrame(tick); }
+  }
+  function snap() {
+    S.th = S.tht; S.thv = 0;
+    P.forEach(q => { q.e = q.et; q.ev = 0; q.ph = 0; q.phv = 0; q.hx = null; });
+    place();
+  }
+
+  range.addEventListener('input', () => update(true));
+  cards.forEach((c, i) => {
+    c.addEventListener('pointermove', e => {
+      if (reduce.matches || e.pointerType !== 'mouse') return;
+      // brushing past a plan nudges it, like a hanging sign
+      P[i].phv += -e.movementX * .0024;
+      kick();
+    });
+    c.querySelector('.choose').addEventListener('click', () => {
+      const b = c.querySelector('.choose');
+      b.textContent = 'Selected';
+      setTimeout(() => b.textContent = `Choose ${PLANS[i].name}`, 1400);
+    });
+  });
+  let rt;
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { measure(); update(); snap(); }, 100); });
+  reduce.addEventListener('change', () => { snap(); });
+
+  measure(); update(); snap();
+  // arrive with a small swing so the rig reads as hanging
+  if (!reduce.matches) { S.th = 0; P.forEach(q => q.e = 0); kick(); }
+})();
+</script>
+</body>
+</html>

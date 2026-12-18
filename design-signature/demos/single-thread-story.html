@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally: revenue you can reconcile</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f5f4f0;--ink:#17171a;--muted:#6d6d72;--line:#dedcd5;--accent:#ff5a1f;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;--sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 32px;position:relative}
+header{display:flex;align-items:center;gap:26px;padding:22px 32px;max-width:1144px;margin:0 auto;font-size:14px;position:relative;z-index:2}
+header .word{font:650 18px var(--sans);letter-spacing:-.02em;text-decoration:none}
+header nav{display:flex;gap:22px;color:var(--muted)} header nav a{text-decoration:none}
+.btn{display:inline-block;font:500 15px var(--sans);padding:11px 18px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink)}
+header .btn{margin-left:auto;padding:8px 15px;font-size:14px}
+#thread{position:absolute;left:0;top:0;pointer-events:none;overflow:hidden;z-index:1;will-change:transform}
+#thread path{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#thread circle{fill:var(--accent)}
+main{position:relative;z-index:2}
+.hero{min-height:calc(100vh - 80px);display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:6vh}
+#mark{width:120px;height:120px}
+.wordmark{font:650 22px var(--sans);letter-spacing:-.02em;margin:18px 0 6vh}
+h1{font:650 clamp(40px,6vw,78px)/1.02 var(--sans);letter-spacing:-.045em;margin:0 0 26px;max-width:14ch}
+#uword{white-space:nowrap}
+.hero p{max-width:540px;color:#3d3d42;margin:0 0 28px}
+.ctas{display:flex;gap:10px;justify-content:center}
+.hint{margin-top:auto;padding:40px 0 24px;font:12px var(--mono);color:var(--muted)}
+section.wrap{padding-top:22vh}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+h2{font:650 clamp(30px,3.6vw,46px)/1.08 var(--sans);letter-spacing:-.035em;margin:0 0 16px;max-width:18ch}
+.lede{max-width:560px;color:#3d3d42;margin:0 0 48px}
+#chart{position:relative;height:340px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+#chart .gl{position:absolute;left:0;right:0;border-top:1px dashed var(--line);font:11px var(--mono);color:var(--muted)}
+#chart .gl span{position:absolute;left:6px;top:-17px}
+#chart .mo{position:absolute;bottom:-26px;font:11px var(--mono);color:var(--muted);transform:translateX(-50%)}
+.pt{position:absolute;transform:translate(-50%,-100%);margin-top:-16px;font:12px/1.35 var(--mono);background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:4px;white-space:nowrap;opacity:0;transition:opacity .25s,margin-top .25s}
+.pt.on{opacity:1;margin-top:-22px}
+.pt b{color:#ffb08f;font-weight:500}
+.pt.left{transform:translate(-100%,-100%)}
+.pt.right{transform:translate(-14px,-100%)}
+#frame{position:relative;height:460px;border-radius:14px;padding:44px 0 0}
+.app{position:absolute;inset:44px 1px 1px;display:grid;grid-template-columns:180px 1fr;border-radius:0 0 13px 13px;overflow:hidden;opacity:0;will-change:opacity}
+.dots{position:absolute;left:18px;top:16px;display:flex;gap:7px}
+.dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink);opacity:.5}
+.side{background:#efeee9;padding:18px 16px;font-size:14px;display:flex;flex-direction:column;gap:9px;color:var(--muted)}
+.side b{color:var(--ink);font-weight:600}
+.panel{padding:22px 26px;background:#fbfaf7}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.kpis div{border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--muted)}
+.kpis strong{display:block;font:600 24px var(--mono);color:var(--ink);letter-spacing:-.03em}
+.kpis em{font-style:normal;color:#1f8a4c}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td.n{font-family:var(--mono);text-align:right}
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;margin-top:22vh}
+.feats h3{font:600 18px var(--sans);margin:0 0 6px;letter-spacing:-.01em}
+.feats p{margin:0;color:#4a4a50;font-size:15.5px}
+.letter{max-width:600px;margin:0 auto;padding:24vh 0 0}
+.letter p{color:#2e2e33}
+#sig{width:360px;height:120px;margin:28px 0 4px;max-width:100%}
+.signame{font:13px var(--mono);color:var(--muted)}
+footer{margin-top:22vh;border-top:1px solid var(--line);padding:28px 32px 60px;max-width:1144px;margin-left:auto;margin-right:auto;display:flex;gap:24px;font-size:14px;color:var(--muted)}
+footer span{margin-left:auto}
+.demo-tag{position:fixed;right:16px;bottom:14px;z-index:5;font:12px/1.4 var(--mono);color:var(--muted);background:var(--bg);padding:6px 10px;border:1px solid var(--line);border-radius:4px}
+.demo-tag strong{color:var(--ink);font-weight:600}
+@media (max-width:760px){
+  header nav{display:none} header{padding:16px 20px}
+  .wrap{padding-left:20px;padding-right:20px}
+  #mark{width:96px;height:96px}
+  #chart{height:240px}
+  #frame{height:420px}
+  .app{grid-template-columns:1fr} .side{display:none}
+  .kpis{grid-template-columns:1fr 1fr} .kpis div:last-child{display:none}
+  .feats{grid-template-columns:1fr;gap:26px}
+  .demo-tag{display:none}
+  #sig{width:300px;height:100px}
+}
+</style>
+</head>
+<body>
+<svg id="thread" aria-hidden="true"><g id="segs"></g><circle id="head" r="4.5"/></svg>
+<header>
+  <a class="word" href="#top">Tally</a>
+  <nav aria-label="Main"><a href="#metrics">Metrics</a><a href="#product">Product</a><a href="#letter">Why Tally</a></nav>
+  <a class="btn" href="#letter">Start a trial</a>
+</header>
+<main id="top">
+  <div class="wrap hero">
+    <div id="mark" role="img" aria-label="Tally logo: four tally strokes and a strike"></div>
+    <div class="wordmark">Tally</div>
+    <h1>Revenue numbers you can trust <span id="uword">to the cent.</span></h1>
+    <p>Tally reads every invoice, refund and plan change from your billing system and turns them into metrics your finance team will sign off on.</p>
+    <div class="ctas"><a class="btn" href="#letter">Start a 14-day trial</a><a class="btn ghost" href="#product">See the product</a></div>
+    <div class="hint">Scroll slowly. One line draws the whole page.</div>
+  </div>
+
+  <section class="wrap" id="metrics">
+    <p class="eyebrow">Monthly recurring revenue · 2026</p>
+    <h2>MRR that matches the bank statement.</h2>
+    <p class="lede">Most dashboards guess. Tally reconciles every figure with the payouts that actually landed, so the line you show your board is the line your accountant agrees with.</p>
+    <div id="chart"></div>
+  </section>
+
+  <section class="wrap" id="product">
+    <p class="eyebrow">The product</p>
+    <h2>One screen for the whole business.</h2>
+    <p class="lede">Revenue, churn and cash on a single page, with every number linked to the invoices behind it.</p>
+    <div id="frame">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="app" id="app">
+        <div class="side"><b>Northwind Labs</b><span>Overview</span><span>Revenue</span><span>Customers</span><span>Churn</span><span>Payouts</span><span>Exports</span></div>
+        <div class="panel">
+          <div class="kpis"><div>MRR<strong>$88,412</strong><em>+10.6% vs Nov</em></div><div>Net revenue retention<strong>112%</strong>trailing 12 months</div><div>Unreconciled<strong>$0.00</strong>last checked 04:00</div></div>
+          <table><thead><tr><th>Customer</th><th>Plan</th><th style="text-align:right">MRR</th><th style="text-align:right">Change</th></tr></thead>
+          <tbody><tr><td>Halvorsen Freight</td><td>Scale</td><td class="n">$6,200</td><td class="n">+$1,400</td></tr>
+          <tr><td>Kite &amp; Key Studio</td><td>Team</td><td class="n">$840</td><td class="n">+$120</td></tr>
+          <tr><td>Orchard Health</td><td>Scale</td><td class="n">$4,950</td><td class="n">$0</td></tr>
+          <tr><td>Bramble Coffee Co.</td><td>Starter</td><td class="n">$99</td><td class="n">−$49</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+    <div class="feats">
+      <div><h3>Every number has a receipt</h3><p>Click any figure to see the invoices, refunds and credits that add up to it.</p></div>
+      <div><h3>Closes the month for you</h3><p>Deferred revenue schedules and a journal export your accountant can import as is.</p></div>
+      <div><h3>Read-only by design</h3><p>Tally never writes to your billing system. Revoke access in one click.</p></div>
+    </div>
+  </section>
+
+  <div class="wrap letter" id="letter">
+    <p class="eyebrow">A note from the founder</p>
+    <p>I built the first version of Tally after a board meeting where three of us brought three different MRR numbers, and all three were wrong. Revenue is the one number a company should never have to argue about.</p>
+    <p>Every month we reconcile our own revenue in Tally before anyone else does. If it ever disagrees with your bank, write to me and I will look at it myself.</p>
+    <div id="sig" role="img" aria-label="Signature of Ines Okafor"></div>
+    <div class="signame">Ines Okafor, founder · ines@tally.example</div>
+  </div>
+</main>
+<footer><a href="#top">Tally</a><a href="#metrics">Metrics</a><a href="#product">Product</a><span>© 2026 Tally Analytics Ltd.</span></footer>
+<div class="demo-tag"><strong>One thread story.</strong> Scroll slowly from top to bottom, then back.</div>
+<script>
+(() => {
+'use strict';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const svg = document.getElementById('thread'), segsG = document.getElementById('segs'), head = document.getElementById('head');
+const $ = id => document.getElementById(id);
+const chart = $('chart'), app = $('app');
+const mrr = [41.2, 44.8, 47.1, 50.3, 53.9, 49.6, 55.2, 60.8, 66.1, 71.4, 79.9, 88.4];
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const notes = {0: ['<b>Jan</b> $41.2k', 'right'], 5: ['<b>Jun</b> $49.6k · one large customer churned', ''], 11: ['<b>Dec</b> $88.4k · +115% in a year', 'left']};
+const YMIN = 35, YMAX = 95;
+
+// static chart furniture (gridlines, months, notes) in HTML
+for (let v = 40; v <= 90; v += 10) { const g = document.createElement('div'); g.className = 'gl'; g.style.top = (100 - (v - YMIN) / (YMAX - YMIN) * 100) + '%'; g.innerHTML = v > 40 ? '<span>$' + v + 'k</span>' : ''; chart.append(g); }
+months.forEach((m, i) => { const e = document.createElement('div'); e.className = 'mo'; e.textContent = m; e.style.left = (2 + i / 11 * 96) + '%'; chart.append(e); });
+const noteEls = {};
+for (const k in notes) { const e = document.createElement('div'); e.className = 'pt ' + notes[k][1]; e.innerHTML = notes[k][0]; chart.append(e); noteEls[k] = e; }
+
+const box = el => { const r = el.getBoundingClientRect(); return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height}; };
+const f = n => n.toFixed(1);
+
+// The signature, drawn once in a 360 x 120 box: "Ines O." with an underline flourish
+const SIG = [
+  ['M', 6, 84], ['C', 20, 70, 34, 38, 42, 12], ['C', 45, 2, 33, 2, 33, 16], ['C', 33, 42, 29, 72, 24, 96], ['C', 22, 106, 12, 104, 15, 94],
+  ['C', 19, 82, 40, 74, 54, 70], ['C', 58, 62, 61, 56, 64, 56], ['C', 67, 56, 64, 68, 62, 76],
+  ['C', 67, 62, 74, 54, 80, 56], ['C', 85, 58, 80, 70, 82, 76], ['C', 86, 80, 96, 74, 102, 66],
+  ['C', 106, 60, 100, 56, 96, 62], ['C', 92, 70, 96, 78, 106, 77], ['C', 114, 76, 118, 66, 122, 62],
+  ['C', 125, 68, 127, 73, 120, 77], ['C', 115, 80, 110, 77, 112, 74], ['C', 124, 72, 140, 60, 150, 52],
+  ['C', 150, 26, 182, 14, 196, 30], ['C', 210, 46, 190, 80, 166, 78], ['C', 146, 76, 146, 50, 166, 40],
+  ['C', 176, 35, 186, 38, 190, 42], ['C', 196, 50, 204, 70, 214, 76], ['C', 218, 78, 222, 74, 222, 72],
+  ['C', 210, 96, 150, 104, 120, 98], ['C', 180, 100, 280, 92, 352, 74],
+];
+function sigPath(b) {
+  const sx = b.w / 360, sy = b.h / 120;
+  let d = '';
+  for (const [c, ...n] of SIG) { if (c === 'M') { d += 'L' + f(b.x + n[0] * sx) + ' ' + f(b.y + n[1] * sy); continue; }
+    d += c; for (let i = 0; i < n.length; i += 2) d += f(b.x + n[i] * sx) + ' ' + f(b.y + n[i + 1] * sy) + ' '; }
+  return d;
+}
+// smooth curve through points (Catmull-Rom as cubic Bezier)
+function smoothThrough(p) {
+  let d = '';
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
+    d += 'C' + f(b[0] + (c[0] - a[0]) / 6) + ' ' + f(b[1] + (c[1] - a[1]) / 6) + ' ' + f(c[0] - (e[0] - b[0]) / 6) + ' ' + f(c[1] - (e[1] - b[1]) / 6) + ' ' + f(c[0]) + ' ' + f(c[1]);
+  }
+  return d;
+}
+// vertical-tangent connector between two points
+const link = (a, b, bend = 0.5) => { const dy = (b[1] - a[1]) * bend; return 'C' + f(a[0]) + ' ' + f(a[1] + dy) + ' ' + f(b[0]) + ' ' + f(b[1] - dy) + ' ' + f(b[0]) + ' ' + f(b[1]); };
+
+let segs = [], pieces = [], total = 0, anchors = [], samples = [], noteAt = {}, frameSeg = null;
+const measurer = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+measurer.style.stroke = 'none';
+svg.append(measurer);
+function build() {
+  svg.setAttribute('width', 0); svg.setAttribute('height', 0);
+  const docW = document.documentElement.clientWidth, docH = document.documentElement.scrollHeight;
+  svg.setAttribute('width', docW); svg.setAttribute('height', docH); svg.setAttribute('viewBox', '0 0 ' + docW + ' ' + docH);
+  const vh = innerHeight;
+  const m = box($('mark')), s = m.w / 120, P = (x, y) => [m.x + x * s, m.y + y * s];
+  const u = box($('uword')), c = box(chart), fr = box($('frame')), sg = box($('sig'));
+  const list = [];   // [name, d (continuing from previous end), scrollStart, scrollEnd]
+  const start = [m.x - 70 * s, m.y + 96 * s];
+  // 1 the logo: a strike, a cap over the top, then four tally strokes
+  const mk = (...pts) => pts.map(([x, y]) => f(P(x, y)[0]) + ' ' + f(P(x, y)[1])).join(' ');
+  const r = 11 * s;
+  list.push(['logo', 'L' + mk([4, 96]) + ' L' + mk([116, 30]) + ' C' + mk([128, 10], [40, -12], [22, 20]) +
+    ' L' + mk([22, 100]) + ' A' + f(r) + ' ' + f(r) + ' 0 0 0 ' + mk([44, 100]) + ' L' + mk([44, 20]) + ' A' + f(r) + ' ' + f(r) + ' 0 0 1 ' + mk([66, 20]) +
+    ' L' + mk([66, 100]) + ' A' + f(r) + ' ' + f(r) + ' 0 0 0 ' + mk([88, 100]) + ' L' + mk([88, 20]), 0, vh * 0.32]);
+  // connectors run down the side gutters so they never cross the copy
+  const C = (...q) => 'C' + q.map(([x, y]) => f(x) + ' ' + f(y)).join(' ') + ' ';
+  const L = (x, y) => 'L' + f(x) + ' ' + f(y) + ' ';
+  const h1b = box(document.querySelector('h1'));
+  const gxl = Math.max(8, c.x - 64), gxr = Math.min(docW - 8, c.x + c.w + 40), ghr = Math.min(docW - 10, h1b.x + h1b.w + 36);
+  // 2 out of the logo, down the right of the headline, then underline the last words right to left
+  const ul0 = [u.x - 6, u.y + u.h + 1], ul1 = [u.x + u.w + 8, u.y + u.h - 2];
+  const capOut = P(88, 20);
+  list.push(['to headline', C([capOut[0], capOut[1] - 34 * s], [ghr, capOut[1] - 34 * s], [ghr, capOut[1] + 50]) + L(ghr, ul1[1] - 50) + C([ghr, ul1[1]], [ghr - 10, ul1[1]], ul1), vh * 0.32, null]);
+  list.push(['underline', C([ul1[0] - u.w * 0.3, ul1[1] + 7], [ul0[0] + u.w * 0.3, ul0[1] - 3], ul0), null, null, u]);
+  // 3 along the left gutter into the chart, then the MRR series
+  const pts = mrr.map((v, i) => [c.x + c.w * (0.02 + i / 11 * 0.96), c.y + c.h * (1 - (v - YMIN) / (YMAX - YMIN))]);
+  const p0 = pts[0];
+  list.push(['to chart', C([ul0[0] - 90, ul0[1] + 2], [gxl, ul0[1]], [gxl, ul0[1] + 90]) + L(gxl, p0[1] - 70) + C([gxl, p0[1]], [p0[0] - 50, p0[1]], p0), null, null]);
+  list.push(['chart', smoothThrough(pts), null, null, c]);
+  // 4 down the right gutter into the product frame: title-bar rule, then round the rectangle
+  const R = 14, fx0 = fr.x, fy0 = fr.y, fx1 = fr.x + fr.w, fy1 = fr.y + fr.h, bar = fy0 + 44;
+  const last = pts[pts.length - 1];
+  list.push(['to frame', C([last[0] + 30, last[1] - 12], [gxr, last[1] - 10], [gxr, last[1] + 60]) + L(gxr, bar - 50) + C([gxr, bar], [gxr - 6, bar], [fx1, bar]), null, null]);
+  list.push(['frame', L(fx0, bar) + L(fx0, fy1 - R) + 'Q' + f(fx0) + ' ' + f(fy1) + ' ' + f(fx0 + R) + ' ' + f(fy1) + ' ' + L(fx1 - R, fy1) + 'Q' + f(fx1) + ' ' + f(fy1) + ' ' + f(fx1) + ' ' + f(fy1 - R) + ' ' +
+    L(fx1, fy0 + R) + 'Q' + f(fx1) + ' ' + f(fy0) + ' ' + f(fx1 - R) + ' ' + f(fy0) + ' ' + L(fx0 + R, fy0) + 'Q' + f(fx0) + ' ' + f(fy0) + ' ' + f(fx0) + ' ' + f(fy0 + R) + ' ' + L(fx0, bar), null, null, fr]);
+  // 5 down the left gutter to the letter, then sign it
+  const sg0 = [sg.x + 6 * sg.w / 360, sg.y + 84 * sg.h / 120];
+  list.push(['to signature', C([fx0, bar + 40], [gxl, bar + 10], [gxl, bar + 90]) + L(gxl, sg0[1] - 70) + C([gxl, sg0[1]], [sg0[0] - 60, sg0[1] + 6], sg0), null, null]);
+  list.push(['signature', sigPath(sg), null, null, sg]);
+
+  // measure lengths
+  let d = 'M' + f(start[0]) + ' ' + f(start[1]);
+  const lens = [];
+  for (const it of list) { d += ' ' + it[1]; measurer.setAttribute('d', d); lens.push(measurer.getTotalLength()); }
+  total = lens[lens.length - 1];
+  // one small <path> per drawing command, so a frame only re-dashes the short piece under the pen
+  segsG.textContent = '';
+  segs = []; pieces = [];
+  let from = 'M' + f(start[0]) + ' ' + f(start[1]), prevLen = 0;
+  list.forEach((it, i) => {
+    pieces.push({name: it[0], a: prevLen, len: lens[i] - prevLen});
+    for (const cmd of it[1].match(/[LCQA][^LCQA]*/g)) {
+      const dd = from + ' ' + cmd;
+      measurer.setAttribute('d', dd);
+      const len = measurer.getTotalLength();
+      if (len < 0.01) continue;
+      const end = measurer.getPointAtLength(len);
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', dd);
+      p.style.strokeDasharray = len + ' ' + (len + 10);
+      segsG.append(p);
+      segs.push({p, a: prevLen, len, shown: -1});
+      prevLen += len;
+      from = 'M' + f(end.x) + ' ' + f(end.y);
+    }
+  });
+  total = prevLen;
+  // scroll anchors: a drawn piece runs while its element passes 75% -> 40% of the viewport
+  const maxS = docH - vh;
+  anchors = [[0, 0]];
+  list.forEach((it, i) => {
+    const el = it[4];
+    if (it[0] === 'logo') { anchors.push([it[3], lens[i]]); return; }
+    if (!el) return;   // connectors interpolate between the pieces around them
+    const mid = el.y + el.h / 2;
+    let a = Math.min(maxS - 60, Math.max(anchors[anchors.length - 1][0] + 40, mid - vh * 0.72)), b = Math.min(maxS, Math.max(a + 60, mid - vh * 0.42));
+    if (it[0] === 'frame') { a = Math.min(maxS - 60, fr.y - vh * 0.75); b = Math.min(maxS, Math.max(a + 60, fr.y + fr.h - vh * 0.95)); }
+    if (it[0] === 'underline') { a = Math.max(anchors[anchors.length - 1][0] + 20, u.y - vh * 0.55); b = a + vh * 0.12; }
+    anchors.push([a, lens[i - 1]], [b, lens[i]]);
+  });
+  anchors.push([maxS + 1, total]);
+  for (let i = 1; i < anchors.length; i++) anchors[i][0] = Math.max(anchors[i][0], anchors[i - 1][0] + 1);
+  // a table of points along the whole line for the pen head and the chart notes
+  measurer.setAttribute('d', d);
+  samples = [];
+  for (let l = 0; l <= total; l += 6) { const q = measurer.getPointAtLength(l); samples.push(q.x, q.y); }
+  const chartSeg = pieces.find(s => s.name === 'chart');
+  noteAt = {};
+  for (const k in noteEls) {
+    const [px, py] = pts[k];
+    let best = 0, bd = 1e9;
+    for (let j = 0; j < samples.length; j += 2) { const dd = (samples[j] - px) ** 2 + (samples[j + 1] - py) ** 2; if (dd < bd) { bd = dd; best = j / 2 * 6; } }
+    noteAt[k] = Math.max(best, chartSeg.a);
+    noteEls[k].style.left = (px - c.x) + 'px'; noteEls[k].style.top = (py - c.y) + 'px';
+  }
+  frameSeg = pieces.find(s => s.name === 'frame');
+  segs.forEach(s => { s.shown = -1; });
+  target = reduce ? total : fromScroll(); if (reduce || shownL < 0) shownL = target;
+  kick();
+}
+function fromScroll() {
+  const y = scrollY;
+  for (let i = 1; i < anchors.length; i++) {
+    const [s1, l1] = anchors[i], [s0, l0] = anchors[i - 1];
+    if (y <= s1) return l0 + (l1 - l0) * Math.max(0, (y - s0) / (s1 - s0));
+  }
+  return total;
+}
+function render(L) {
+  for (const s of segs) {
+    const v = Math.max(0, Math.min(s.len, L - s.a));
+    if (Math.abs(v - s.shown) < 0.05) continue;
+    s.shown = v;
+    const full = v >= s.len - 0.05;   // finished pieces drop the dash entirely
+    s.p.style.strokeDasharray = full ? 'none' : s.len + ' ' + (s.len + 10);
+    s.p.style.strokeDashoffset = full ? '0' : (s.len - v).toFixed(1);
+    s.p.style.visibility = v > 0.5 ? 'visible' : 'hidden';   // a zero-length dash would still paint a round cap
+  }
+  const j = Math.min(samples.length / 2 - 1, Math.round(L / 6)) * 2;
+  head.setAttribute('cx', samples[j]); head.setAttribute('cy', samples[j + 1]);
+  head.style.opacity = reduce || L >= total - 1 ? 0 : 1;
+  for (const k in noteEls) noteEls[k].classList.toggle('on', L >= noteAt[k]);
+  const fp = (L - frameSeg.a) / frameSeg.len;
+  app.style.opacity = Math.max(0, Math.min(1, (fp - 0.55) / 0.35)).toFixed(3);
+}
+
+let target = 0, shownL = -1, raf = 0, last = 0, slow = 0, lite = false;
+function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+function frame(t) {
+  raf = 0;
+  const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60;
+  shownL += (target - shownL) * (reduce || lite ? 1 : 1 - Math.exp(-dt * 10));
+  const moving = Math.abs(target - shownL) > 0.3;
+  if (!moving) shownL = target;
+  render(shownL);
+  // adaptive: if frames keep running long, stop easing behind the scroll (one way)
+  if (last && t - last > 24) { if (++slow > 10) lite = true; } else slow = Math.max(0, slow - 1);
+  if (moving) { last = t; kick(); } else last = 0;
+}
+addEventListener('scroll', () => { if (!reduce) { target = fromScroll(); kick(); } }, {passive: true});
+let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(build, 60); }).observe(document.body);
+build();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plinth: one platform from browser to bucket</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0e0f12;--ink:#ecebe6;--muted:#8b8d95;--line:#26282f;--face:#16181d;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;--sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+body{background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px}
+a{color:inherit}
+header{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;gap:26px;padding:16px 32px;background:var(--bg);border-bottom:1px solid var(--line)}
+.logo{font:600 16px var(--mono);display:flex;align-items:center;gap:10px;text-decoration:none}
+header nav{display:flex;gap:22px;font-size:14px;color:var(--muted)}
+header nav a{text-decoration:none} header nav a:hover{color:var(--ink)}
+.btn{display:inline-block;font:500 14px var(--sans);padding:9px 16px;border-radius:3px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);text-decoration:none;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+header .btn{margin-left:auto}
+:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
+#scene{position:relative;height:820vh}
+.stage{position:sticky;top:0;height:100vh;overflow:hidden}
+.copy{position:absolute;left:max(32px,6vw);top:50%;width:min(440px,38vw);transform:translateY(-50%)}
+.kicker{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+h1{font:650 clamp(34px,3.8vw,52px)/1.04 var(--sans);letter-spacing:-.035em;margin:0 0 18px}
+h2{font:650 clamp(28px,3vw,40px)/1.08 var(--sans);letter-spacing:-.03em;margin:0 0 14px}
+.copy p{color:#b9bac0;margin:0 0 20px}
+.ctas{display:flex;gap:10px}
+pre.cmd{font:13px var(--mono);color:#b9bac0;margin:22px 0 0}
+pre.cmd b{color:#8ab4ff;font-weight:500}
+/* the stack */
+.layer{position:absolute;left:0;top:0;width:520px;height:340px;transform-style:preserve-3d;--c:#8ab4ff}
+.face{position:absolute;inset:0;background:var(--face);border:1px solid color-mix(in srgb,var(--c) 70%,#000);padding:22px 24px;display:flex;flex-direction:column;gap:12px;cursor:pointer;backface-visibility:hidden}
+.side{position:absolute;background:#0a0b0d;border:1px solid color-mix(in srgb,var(--c) 45%,#000)}
+.side.b{left:0;top:100%;width:100%;height:16px;transform-origin:top;transform:rotateX(-90deg)}
+.side.r{left:100%;top:0;width:16px;height:100%;transform-origin:left;transform:rotateY(90deg)}
+.layer.hot .face{border-color:var(--c)}
+.layer.active .face{cursor:default;border-color:var(--c)}
+.fhead{display:flex;align-items:baseline;gap:10px;font:600 13px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--c)}
+.fhead span{margin-left:auto;color:var(--muted);font-weight:400;letter-spacing:0;text-transform:none}
+.face h3{font:650 24px/1.15 var(--sans);letter-spacing:-.02em;margin:0;color:var(--ink)}
+.face p{margin:0;font-size:14.5px;line-height:1.5;color:#b0b2b9}
+.face code{font:12.5px var(--mono);color:#8b8d95;background:#0f1014;border:1px solid var(--line);padding:6px 9px;border-radius:3px;white-space:nowrap;overflow:hidden}
+.face code b{color:var(--c);font-weight:500}
+.specs{margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.specs div{font:600 17px var(--mono);color:var(--ink);letter-spacing:-.02em}
+.specs small{display:block;font:400 11.5px var(--sans);color:var(--muted);letter-spacing:0}
+.viz{display:flex;gap:5px;height:34px;align-items:stretch}
+.viz i{flex:1;border:1px solid color-mix(in srgb,var(--c) 55%,#000);background:color-mix(in srgb,var(--c) 12%,var(--face))}
+.viz i.on{background:color-mix(in srgb,var(--c) 55%,var(--face))}
+.viz.rows{flex-direction:column;gap:3px;height:34px} .viz.rows i{flex:1}
+svg.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.wires line{stroke:#3a3d46;stroke-width:1;stroke-dasharray:3 4}
+.wires line.hot{stroke:var(--c);stroke-dasharray:6 4;animation:flow .6s linear infinite}
+.wires text{font:11px var(--mono);fill:var(--muted);text-anchor:end}
+.wires text.hot{fill:var(--ink)}
+@keyframes flow{to{stroke-dashoffset:-10}}
+.lite .side{display:none} .lite .wires line.hot{animation:none}
+.index{position:absolute;right:24px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;z-index:5}
+.index button{font:12px var(--mono);color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:5px 9px;text-align:left;cursor:pointer}
+.index button[aria-current="true"]{color:var(--ink);border-color:#5a5d66}
+.after{position:relative;padding:120px max(32px,6vw);border-top:1px solid var(--line);background:var(--bg);display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.after h4{font:600 13px var(--mono);margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.after p{margin:0;color:#b9bac0}
+.after .big{font:650 34px/1.1 var(--sans);letter-spacing:-.03em;color:var(--ink);margin:0 0 8px}
+.demo-tag{position:fixed;right:16px;bottom:14px;z-index:30;font:12px/1.4 var(--mono);color:var(--muted);background:var(--bg);padding:6px 10px;border:1px solid var(--line);border-radius:3px}
+.demo-tag strong{color:var(--ink);font-weight:600}
+@media (max-width:760px){
+  header{padding:12px 16px} header nav{display:none}
+  .copy{left:16px;right:16px;width:auto;top:auto;bottom:24px;transform:none}
+  h1{font-size:30px} h2{font-size:26px}
+  .index{display:none} .demo-tag{display:none}
+  .after{grid-template-columns:1fr;padding:64px 20px}
+  .wires text{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="#top"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l8 4-8 4-8-4z" fill="none" stroke="#ecebe6"/><path d="M2 10l8 4 8-4M2 14l8 4 8-4" fill="none" stroke="#8b8d95"/></svg>plinth</a>
+  <nav aria-label="Main"><a href="#scene">Platform</a><a href="#pricing">Pricing</a><a href="#pricing">Docs</a></nav>
+  <a class="btn" href="#pricing">Deploy free</a>
+</header>
+<main id="top">
+<div id="scene">
+  <div class="stage" id="stage">
+    <div class="copy" id="hero">
+      <p class="kicker">Platform</p>
+      <h1>Your whole backend, in one stack.</h1>
+      <p>Plinth runs your pages, API, queues, database and storage as one platform, wired together and versioned as a single deploy. Scroll to take it apart.</p>
+      <div class="ctas"><a class="btn" href="#pricing">Deploy free</a><a class="btn ghost" href="#pricing">Read the docs</a></div>
+      <pre class="cmd"><b>$</b> plinth deploy --env production</pre>
+    </div>
+    <div class="copy" id="outro" style="visibility:hidden">
+      <p class="kicker">One deploy</p>
+      <h2>Five layers, one version number.</h2>
+      <p>Every layer above ships together, rolls back together and is billed on one invoice. No glue code, no five dashboards.</p>
+      <div class="ctas"><a class="btn" href="#pricing">See pricing</a></div>
+    </div>
+    <svg class="wires" id="wires" aria-hidden="true"></svg>
+    <div id="stack">
+      <article class="layer" style="--c:#8ab4ff" aria-labelledby="l1">
+        <div class="face"><div class="fhead">01 · Edge UI<span>38 regions</span></div>
+          <h3 id="l1">Pages served from the nearest city.</h3>
+          <div class="viz"><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i></div>
+          <p>Static and server-rendered pages cached in 38 regions. Deploys are atomic and a rollback is one click.</p>
+          <code>[edge] regions = <b>"all"</b>  cache = <b>"swr"</b></code>
+          <div class="specs"><div>41 ms<small>p50 time to first byte</small></div><div>97.2%<small>edge cache hits</small></div><div>0 s<small>cold starts</small></div></div>
+        </div><div class="side b"></div><div class="side r"></div>
+      </article>
+      <article class="layer" style="--c:#b39dff" aria-labelledby="l2">
+        <div class="face"><div class="fhead">02 · API<span>REST + gRPC</span></div>
+          <h3 id="l2">Typed endpoints, generated clients.</h3>
+          <div class="viz rows"><i class="on"></i><i></i><i class="on"></i></div>
+          <p>Write handlers in TypeScript, Go or Python. Plinth generates the schema, clients and docs from the same source on every deploy.</p>
+          <code>export const <b>getOrder</b> = api.get("/v1/orders/:id", …)</code>
+          <div class="specs"><div>12 ms<small>median handler time</small></div><div>2.4k<small>requests per second</small></div><div>3<small>languages</small></div></div>
+        </div><div class="side b"></div><div class="side r"></div>
+      </article>
+      <article class="layer" style="--c:#f2b26b" aria-labelledby="l3">
+        <div class="face"><div class="fhead">03 · Queue<span>at-least-once</span></div>
+          <h3 id="l3">Slow work leaves the request path.</h3>
+          <div class="viz"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p>Emails, invoices and webhooks go on a durable queue with retries, dead letters and per-tenant rate limits built in.</p>
+          <code>await queue.<b>send</b>("invoice.render", { orderId })</code>
+          <div class="specs"><div>1.2k/s<small>messages enqueued</small></div><div>8<small>retries before dead letter</small></div><div>14 d<small>retention</small></div></div>
+        </div><div class="side b"></div><div class="side r"></div>
+      </article>
+      <article class="layer" style="--c:#6fd6a8" aria-labelledby="l4">
+        <div class="face"><div class="fhead">04 · Database<span>Postgres 16</span></div>
+          <h3 id="l4">Postgres, with branches per pull request.</h3>
+          <div class="viz rows"><i class="on"></i><i class="on"></i><i></i></div>
+          <p>A primary and two read replicas, point-in-time recovery for 30 days, and a copy-on-write branch for every preview.</p>
+          <code>$ plinth db <b>branch</b> pr-2184 --from main</code>
+          <div class="specs"><div>3<small>replicas</small></div><div>30 d<small>point-in-time recovery</small></div><div>&lt;1 s<small>to branch 40 GB</small></div></div>
+        </div><div class="side b"></div><div class="side r"></div>
+      </article>
+      <article class="layer" style="--c:#f08c8c" aria-labelledby="l5">
+        <div class="face"><div class="fhead">05 · Storage<span>S3-compatible</span></div>
+          <h3 id="l5">Files and backups, close to the data.</h3>
+          <div class="viz"><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i></div>
+          <p>Object storage with the S3 API you already use. Database snapshots and logs land here automatically.</p>
+          <code>s3://<b>acme-prod</b>/snapshots/2026-12-18T04:00Z.tar</code>
+          <div class="specs"><div>4.2 PB<small>stored</small></div><div>11 nines<small>durability</small></div><div>$0<small>egress to your app</small></div></div>
+        </div><div class="side b"></div><div class="side r"></div>
+      </article>
+    </div>
+    <nav class="index" id="index" aria-label="Layers"></nav>
+  </div>
+</div>
+<section class="after" id="pricing">
+  <div><h4>Starter</h4><p class="big">$0</p><p>One project, all five layers, 1 GB database, 10 GB storage. Enough to ship a real side project.</p></div>
+  <div><h4>Team</h4><p class="big">$29 / seat</p><p>Preview branches, read replicas, private networking and 30-day recovery.</p></div>
+  <div><h4>Scale</h4><p class="big">Talk to us</p><p>Dedicated regions, single tenancy and a named engineer on call with yours.</p></div>
+</section>
+</main>
+<div class="demo-tag"><strong>Exploded stack.</strong> Scroll through the layers; hover one.</div>
+<script>
+(() => {
+'use strict';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scene = document.getElementById('scene'), stage = document.getElementById('stage');
+const layers = [...document.querySelectorAll('.layer')];
+const hero = document.getElementById('hero'), outro = document.getElementById('outro');
+const wires = document.getElementById('wires'), indexNav = document.getElementById('index');
+const FW = 520, FH = 340, N = layers.length;
+const flows = ['HTTPS · 2.4k rps', 'enqueue · 1.2k/s', 'consume → write', 'WAL → snapshots'];
+// timeline in "units": explode 0.6, then 1.2 per layer, then rejoin 0.6
+const U_EXPLODE = 0.6, U_LAYER = 1.2, TOTAL = U_EXPLODE * 2 + U_LAYER * N;
+
+// connector lines between neighbouring layers at the three outer corners
+const NS = 'http://www.w3.org/2000/svg';
+const wireSet = [];
+for (let i = 0; i < N - 1; i++) {
+  const ls = [0, 1, 2].map(() => wires.appendChild(document.createElementNS(NS, 'line')));
+  const tx = wires.appendChild(document.createElementNS(NS, 'text')); tx.textContent = flows[i];
+  wireSet.push({ls, tx});
+}
+// index buttons jump to the middle of each layer's segment
+layers.forEach((l, i) => {
+  const b = document.createElement('button'); b.type = 'button';
+  b.textContent = String(i + 1).padStart(2, '0') + ' ' + l.querySelector('.fhead').firstChild.textContent.split('· ')[1];
+  b.onclick = () => jumpTo(U_EXPLODE + U_LAYER * (i + 0.5));
+  indexNav.append(b);
+  l.querySelector('.face').addEventListener('click', () => { if (active !== i) jumpTo(U_EXPLODE + U_LAYER * (i + 0.5)); });
+  l.addEventListener('pointerenter', () => { hoverI = i; kick(); });
+  l.addEventListener('pointerleave', () => { if (hoverI === i) hoverI = -1; kick(); });
+});
+// a jump blends the current picture straight into the chosen one, so skipped layers never come out;
+// the page scroll moves instantly underneath so scrolling afterwards continues from the new layer
+let jump = null;
+function jumpTo(u) {
+  const max = scene.offsetHeight - innerHeight;
+  if (!reduce) {
+    const d = Math.abs(u - (jump ? jump.toU : shown)) / U_LAYER;
+    jump = {from: lastSt || state(shown), to: state(u), toU: u, t0: performance.now(), dur: 900 + 125 * Math.min(4, d)};
+  }
+  scrollTo({top: scene.offsetTop + max * u / TOTAL, behavior: 'instant'});
+  target = u; kick();
+}
+
+let W, H, mobile, sIso, sFlat, gap, stackX, stackY, panelX, panelY, verts;
+function layout() {
+  W = innerWidth; H = innerHeight; mobile = W < 760;
+  sIso = mobile ? Math.min(0.46, W / 1150) : Math.min(0.62, W / 2300 + 0.12, H / 1300);
+  sFlat = mobile ? Math.min(1, (W - 24) / FW) : Math.min(1, (W * 0.44) / FW, (H * 0.72) / FH);
+  gap = mobile ? 52 : Math.max(70, H * 0.1);
+  stackX = mobile ? W / 2 : W * 0.64; stackY = mobile ? H * 0.34 : H * 0.5;
+  panelX = mobile ? W / 2 : Math.max(FW * sFlat / 2 + 32, W * 0.29); panelY = mobile ? H * 0.68 : H * 0.53;
+  // iso outline of one face: rotateZ(-45) then rotateX(60), scaled
+  const c = Math.SQRT1_2;
+  verts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { x *= FW / 2; y *= FH / 2; return [(c * x + c * y) * sIso, (-c * x + c * y) * 0.5 * sIso]; });
+  layers.forEach(l => { l.style.left = -FW / 2 + 'px'; l.style.top = -FH / 2 + 'px'; });
+  jump = null; target = unitsFromScroll(); shown = target; kick();
+}
+const corners = () => {
+  const xs = verts.map(v => v[0]), ys = verts.map(v => v[1]);
+  const l = verts[xs.indexOf(Math.min(...xs))], r = verts[xs.indexOf(Math.max(...xs))], b = verts[ys.indexOf(Math.max(...ys))];
+  return [l, b, r];
+};
+function unitsFromScroll() {
+  const max = scene.offsetHeight - H;
+  return Math.max(0, Math.min(1, (scrollY - scene.offsetTop) / max)) * TOTAL;
+}
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const clamp = t => Math.max(0, Math.min(1, t));
+
+let target = 0, shown = 0, active = -1, hoverI = -1;
+const lift = new Array(N).fill(0);
+// the picture at scroll position u, as numbers that can be blended
+function state(u) {
+  let e = Math.min(clamp(u / U_EXPLODE), clamp((TOTAL - u) / U_EXPLODE));
+  if (reduce) e = e > 0.5 ? 1 : 0;
+  e = ease(e);
+  const outs = layers.map((_, i) => {
+    const t = (u - U_EXPLODE - U_LAYER * i) / U_LAYER;
+    if (t <= 0 || t >= 1) return 0;
+    let a = t < 0.28 ? t / 0.28 : t > 0.72 ? (1 - t) / 0.28 : 1;
+    return reduce ? (a > 0.5 ? 1 : 0) : ease(clamp(a));
+  });
+  const act = outs.findIndex(a => a > 0.98);
+  return {e, outs, dim: outs.map((_, i) => act >= 0 && act !== i ? 1 : 0), focus: act >= 0 ? 1 : 0,
+    hv: 1 - clamp(u / (U_EXPLODE * 0.8)), ov: clamp((u - (TOTAL - U_EXPLODE * 0.8)) / (U_EXPLODE * 0.8))};
+}
+// blend two pictures: the leaving layer slides home first, the chosen one follows, overlapping in the middle
+function blend(A, B, p) {
+  const m = (a, b, q) => a + (b - a) * ease(clamp(q));
+  return {e: m(A.e, B.e, p), focus: m(A.focus, B.focus, p), hv: m(A.hv, B.hv, p), ov: m(A.ov, B.ov, p),
+    outs: A.outs.map((a, i) => B.outs[i] < a ? m(a, B.outs[i], p / 0.62) : m(a, B.outs[i], (p - 0.38) / 0.62)),
+    dim: A.dim.map((a, i) => m(a, B.dim[i], p))};
+}
+function apply(u) { render(state(u)); }
+let lastSt = null;
+function render(st) {
+  lastSt = st;
+  const {e, outs, dim, focus, hv, ov} = st;
+  active = outs.findIndex(a => a > 0.98);
+  const stackH = (N - 1) * (16 * sIso + (gap - 16 * sIso) * e);
+  const ys = layers.map((_, i) => stackY - stackH / 2 + i * (16 * sIso + (gap - 16 * sIso) * e));
+  const [cl, cb, cr] = corners();
+  layers.forEach((l, i) => {
+    const a = outs[i], k = 1 - a;
+    // slide forward first (down-left, toward the viewer), then flatten into the panel
+    const fwd = Math.sin(Math.min(1, a * 1.6) * Math.PI / 2) * (1 - a) * 90 * sIso;
+    const x = stackX + (panelX - stackX) * a - fwd, y = ys[i] - lift[i] * k + (panelY - ys[i]) * a + fwd * 0.5;
+    const s = sIso + (sFlat - sIso) * a;
+    put(l, 'transform', a >= 0.999
+      ? `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) scale(${s})`
+      : `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) rotateX(${(60 * k).toFixed(2)}deg) rotateZ(${(-45 * k).toFixed(2)}deg) scale(${s.toFixed(4)})`);
+    put(l, 'zIndex', String(a > 0 ? 10 : N - i));
+    put(l, 'opacity', (1 - 0.62 * dim[i]).toFixed(3));
+    l.classList.toggle('active', a > 0.98);
+    l.classList.toggle('hot', hoverI === i && a < 0.02);
+  });
+  // wires between neighbours; hidden for any layer that is pulled out
+  wireSet.forEach((w, i) => {
+    const vis = e > 0.05 && outs[i] < 0.02 && outs[i + 1] < 0.02;
+    const hot = vis && (hoverI === i || hoverI === i + 1);
+    const y0 = ys[i] - lift[i], y1 = ys[i + 1] - lift[i + 1];
+    [cl, cb, cr].forEach((c, j) => {
+      const ln = w.ls[j];
+      const op = vis ? (1 - 0.6 * focus) * Math.min(1, e * 1.5) : 0;
+      put(ln, 'opacity', op.toFixed(2));
+      if (op > 0) {
+        put(ln, '@x1', (stackX + c[0]).toFixed(1)); put(ln, '@x2', (stackX + c[0]).toFixed(1));
+        put(ln, '@y1', (y0 + c[1]).toFixed(1)); put(ln, '@y2', (y1 + c[1]).toFixed(1));
+      }
+      ln.classList.toggle('hot', hot);
+      if (!j) w.ls.forEach(x => x.style.setProperty('--c', getComputedStyleC(hoverI === i + 1 ? i + 1 : i)));
+    });
+    put(w.tx, '@x', (stackX + cl[0] - 12).toFixed(1)); put(w.tx, '@y', ((y0 + y1) / 2 + cl[1] + 4).toFixed(1));
+    put(w.tx, 'opacity', vis && e > 0.6 && focus < 0.02 ? '1' : '0');
+    w.tx.classList.toggle('hot', hot);
+  });
+  // hero and outro copy move with the scroll
+  setCopy(hero, hv, -1); setCopy(outro, ov, 1);
+  [...indexNav.children].forEach((b, i) => put(b, '@aria-current', String(outs[i] > 0.5)));
+}
+const memo = new Map();
+// write a style or attribute only when it changes
+function put(el, key, val) { let m = memo.get(el); if (!m) memo.set(el, m = {}); if (m[key] === val) return; m[key] = val; if (key[0] === '@') el.setAttribute(key.slice(1), val); else el.style[key] = val; }
+const cCache = [];
+function getComputedStyleC(i) { return cCache[i] || (cCache[i] = layers[i].style.getPropertyValue('--c')); }
+function setCopy(el, v, dir) {
+  put(el, 'opacity', v.toFixed(3));
+  put(el, 'transform', (mobile ? '' : 'translateY(-50%) ') + `translateY(${((1 - v) * 40 * dir).toFixed(1)}px)`);
+  put(el, 'visibility', v < 0.02 ? 'hidden' : 'visible');
+}
+
+let raf = 0, last = 0, slow = 0;
+function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+function frame(t) {
+  raf = 0;
+  const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60;
+  let moving = false;
+  const k = reduce ? 1 : 1 - Math.exp(-dt * 9);
+  let p = -1;
+  if (jump) {
+    p = Math.max(0, (t - jump.t0) / jump.dur);
+    if (p >= 1) { shown = jump.toU; jump = null; p = -1; } else moving = true;
+  }
+  if (p < 0) {
+    shown += (target - shown) * k;
+    if (Math.abs(target - shown) > 0.0005) moving = true; else shown = target;
+  }
+  for (let i = 0; i < N; i++) {
+    const want = hoverI === i && !reduce ? 10 : 0;
+    lift[i] += (want - lift[i]) * (1 - Math.exp(-dt * 14));
+    if (Math.abs(want - lift[i]) > 0.05) moving = true; else lift[i] = want;
+  }
+  if (p >= 0) render(blend(jump.from, jump.to, Math.max(0, p))); else apply(shown);
+  // adaptive: if frames keep running long while moving, drop the slab sides and wire animation (one way)
+  if (last && t - last > 24) { if (++slow > 10) document.body.classList.add('lite'); } else slow = Math.max(0, slow - 1);
+  if (moving) { last = t; kick(); } else last = 0;
+}
+addEventListener('scroll', () => { target = unitsFromScroll(); kick(); }, {passive: true});
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 80); });
+layout();
+})();
+</script>
+</body>
+</html>

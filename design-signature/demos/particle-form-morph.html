@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: particle form morph with a gravity lens</title>
+  <style>
+    :root { --night: #050a1c; --ink: #eef1ff; --accent: #8c96ff; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; --sans: "Segoe UI Variable Display", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    * { box-sizing: border-box; margin: 0; }
+    html { background: var(--night); }
+    body { color: var(--ink); font: 17px/1.4 var(--sans); overflow-x: clip; }
+    .track { position: relative; }
+    .stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y;
+      /* the caret cursor: a thin bar, as if the page were waiting for you to type */
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='30'%3E%3Crect x='6.5' y='2' width='3' height='26' rx='1.5' fill='%238c96ff'/%3E%3C/svg%3E") 8 15, text; }
+    .caption { position: absolute; left: 4vw; bottom: 7vh; max-width: 30rem; transition: opacity .4s, transform .4s; pointer-events: none; }
+    .caption[data-on="false"] { opacity: 0; transform: translateY(8px); visibility: hidden; }
+    .caption h1, .caption h2 { font: 400 clamp(2.2rem, 5.2vw, 4.6rem)/1 var(--sans); letter-spacing: -0.035em; }
+    .caption em { font-style: normal; color: var(--accent); }
+    .hint { position: absolute; left: 50%; bottom: 3vh; transform: translateX(-50%); font: 12px/1 var(--mono); letter-spacing: .06em; opacity: .55; text-transform: lowercase; }
+    .release { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; color: transparent; }
+    .release[hidden] { display: none; }
+    .pause { position: absolute; right: 16px; top: 16px; font: 12px/1 var(--mono); padding: 11px 13px; border: 1px solid #ffffff40; border-radius: 99px; background: transparent; color: var(--ink); cursor: pointer; }
+    .pause[aria-pressed="true"]::after { content: "d"; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+    .after { min-height: 60svh; padding: 10vh 4vw; background: var(--night); }
+    .after h2 { font: 400 clamp(2rem, 5vw, 4rem)/1 var(--sans); letter-spacing: -0.035em; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <div class="track" id="track">
+    <div class="stage" id="stage">
+      <!-- Decorative: every form the particles take is also said in the captions. -->
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <button class="release" id="release" type="button">Release the dot</button>
+      <div class="caption" data-stage="0"><h1>Every dot holds <em>a charge.</em></h1></div>
+      <div class="caption" data-stage="1" data-on="false"><h2>Someone is <em>looking back.</em></h2></div>
+      <div class="caption" data-stage="2" data-on="false"><h2>Between scenes, <em>a pulse.</em></h2></div>
+      <div class="caption" data-stage="3" data-on="false"><h2><span class="sr-only">Signal. </span>Say it <em>in dots.</em></h2></div>
+      <p class="hint" id="hint">click the dot · scroll</p>
+      <button class="pause" id="pause" type="button" aria-pressed="false">Pause</button>
+    </div>
+  </div>
+  <section class="after"><h2>After the scenes</h2><p>Normal page content continues here.</p></section>
+
+  <script>
+    const PM = {
+      count: 9000, countSmall: 5000,     // particles; fewer under 700 px wide
+      maxPixelRatio: 1.5,
+      word: 'signal',                     // the last form; also in the caption as real text
+      holdVh: 60, travelVh: 100,          // scroll per form hold and per morph
+      releaseSeconds: 1.8,                // the dot bursting into the head
+      lensRadius: 120, lensPush: 0.45, lensSwirl: 0.3,   // css px; how far particles are flung out and swept round
+      follow: 0.55,                       // head yaw towards the pointer (radians at the screen edge)
+      colour: [0.93, 0.95, 1.0], accent: [0.55, 0.59, 1.0],
+    };
+
+    // ---- the head: a union of soft ellipsoids (x, y, z, rx, ry, rz, weight), height 1, facing +z ----
+    const HEAD = [
+      [0, .17, -.12, .31, .34, .36, 1], [0, .21, .1, .26, .24, .25, .8], [0, .14, .3, .2, .045, .065, .7],
+      [0, -.06, .17, .2, .22, .2, .9], [0, .01, .41, .05, .11, .1, 1], [0, -.08, .43, .035, .035, .05, .6],
+      [0, -.18, .32, .09, .035, .06, .8], [0, -.33, .26, .085, .075, .085, 1],
+      [.13, -.24, .06, .07, .12, .14, .8], [-.13, -.24, .06, .07, .12, .14, .8],
+      [.3, .02, -.04, .045, .1, .07, .9], [-.3, .02, -.04, .045, .1, .07, .9], [0, -.5, -.09, .13, .24, .14, 1],
+    ];
+    const field = (x, y, z) => { let f = 0; for (const [cx, cy, cz, rx, ry, rz, w] of HEAD) f += w * Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2)); return f; };
+    // Scan rings, like a body scanner: for each height, march in from outside to the surface, then space dots evenly along the rings.
+    function headPoints(n) {
+      const rings = [], A = 180;
+      for (let y = 0.56; y > -0.66; y -= 0.0155) {
+        const ring = [];
+        for (let a = 0; a < A; a++) {
+          const t = a / A * Math.PI * 2, dx = Math.sin(t), dz = Math.cos(t);
+          let lo = 0, hi = 0.75;
+          if (field(dx * lo, y, -0.05 + dz * lo) < 0.5) continue;
+          for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; field(dx * m, y, -0.05 + dz * m) >= 0.5 ? lo = m : hi = m; }
+          ring.push([dx * lo, y, -0.05 + dz * lo]);
+        }
+        if (ring.length > 2) rings.push(ring);
+      }
+      const segs = []; let L = 0;
+      for (const r of rings) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(a[0] - b[0], a[2] - b[2]); segs.push([a, b, l]); L += l; }
+      const out = new Float32Array(n * 3), step = L / n; let s = 0, used = 0;
+      for (let i = 0; i < n; i++) {
+        let d = i * step;
+        while (s < segs.length - 1 && used + segs[s][2] < d) { used += segs[s][2]; s++; }
+        const [a, b, l] = segs[s], t = l ? (d - used) / l : 0;
+        out.set([a[0] + (b[0] - a[0]) * t, a[1], a[2] + (b[2] - a[2]) * t], i * 3);
+      }
+      return out;
+    }
+    // The word: drawn once to a small canvas, its filled pixels sampled.
+    function wordPoints(n, word) {
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 360;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.font = '800 260px "Segoe UI Variable Display", "Helvetica Neue", Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(word, 600, 190);
+      const d = x.getImageData(0, 0, 1200, 360).data, px = [];
+      for (let y = 0; y < 360; y += 2) for (let i = 0; i < 1200; i += 2) if (d[(y * 1200 + i) * 4 + 3] > 128) px.push(i, y);
+      const out = new Float32Array(n * 3), m = px.length / 2;
+      for (let i = 0; i < n; i++) { const j = Math.floor(Math.random() * m); out.set([(px[j * 2] + Math.random() * 2 - 600) / 600, (190 - px[j * 2 + 1] - Math.random() * 2) / 600, (Math.random() - 0.5) * 0.05], i * 3); }
+      return out;
+    }
+
+    const VS = `precision highp float;
+      attribute vec4 seed; attribute vec3 head, word, burst;
+      uniform float stage, time, aspect, dpr, yaw, pitch, lensOn, lensR, pulse;
+      uniform vec2 res, mouse;
+      uniform vec3 colour, accent;
+      varying vec3 vCol; varying float vA;
+      float g(float x, float w){ return exp(-x * x / (w * w)); }
+      float ecg(float u){ return .12 * g(u + .16, .03) - .18 * g(u + .03, .012) + 1. * g(u, .014) - .32 * g(u - .03, .014) + .22 * g(u - .2, .05); }
+      vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+      vec3 rotX(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+      void main(){
+        // the four forms
+        float r = .045 * (1. + .25 * sin(time * 3.2)) * pow(seed.y, .33);
+        vec3 dot0 = normalize(burst) * r + vec3(sin(time * .7 + seed.x * 40.), cos(time * .9 + seed.z * 30.), 0.) * .004;
+        vec3 headP = rotX(rotY(head * 1.45, yaw), pitch) + vec3(0., .1, 0.);
+        float lx = (seed.x * 2. - 1.) * aspect * 1.15;
+        float u = fract((lx - time * .55) / 1.6 + .5) - .5;                     // a heartbeat travelling along the line
+        vec3 line = vec3(lx, ecg(u * 1.6) * .32 * pulse + (seed.y - .5) * .03 * (1. + pulse), (seed.z - .5) * .1);
+        vec3 wordP = word * vec3(min(1.45, aspect * .78)) ;
+        // morph: each particle leaves at its own moment, so the change flows instead of snapping
+        float k = floor(min(stage, 2.999)), f = stage - k;
+        float t = smoothstep(0., 1., clamp((f - seed.w * .35) / .65, 0., 1.));
+        vec3 a = k < .5 ? dot0 : k < 1.5 ? headP : line;
+        vec3 b = k < .5 ? headP : k < 1.5 ? line : wordP;
+        vec3 p = mix(a, b, t);
+        p += burst * sin(3.14159 * t) * (k < .5 ? 1. : .18);                       // the release flings, later morphs only stir
+        // camera
+        float z = 3.2 - p.z, zoom = 2.35;
+        vec2 clip = vec2(p.x / aspect, p.y) * zoom / z;
+        // lens: in screen pixels, particles near the pointer are thrown outward and swept round, leaving a hole
+        vec2 sp = (clip * .5 + .5) * res, d = sp - mouse; float dl = length(d) + 1e-3;
+        float lk = lensOn * max(0., 1. - dl / lensR); lk *= lk;
+        sp += (d / dl) * lensR * lk * ${PM.lensPush.toFixed(2)} + vec2(-d.y, d.x) / dl * lensR * lk * ${PM.lensSwirl.toFixed(2)};
+        gl_Position = vec4(sp / res * 2. - 1., 0., 1.);
+        float depth = clamp(1.55 - z * .3, .45, 1.2);
+        gl_PointSize = max(1., (1.2 + seed.y * 1.8) * dpr * 3.2 / z * (1. + lk));
+        vCol = mix(colour, accent, step(.82, seed.z)) * (depth + lk * .8);
+        vA = .85;
+      }`;
+    const FS = `precision mediump float; varying vec3 vCol; varying float vA;
+      void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vCol * vA * smoothstep(.5, .15, d), 1.); }`;
+
+    const canvas = document.getElementById('gl'), stage = document.getElementById('stage'), track = document.getElementById('track');
+    const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+    const U = {}; for (const k of ['stage', 'time', 'aspect', 'dpr', 'yaw', 'pitch', 'lensOn', 'lensR', 'pulse', 'res', 'mouse', 'colour', 'accent']) U[k] = gl.getUniformLocation(prog, k);
+    gl.uniform3fv(U.colour, PM.colour); gl.uniform3fv(U.accent, PM.accent);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(5 / 255, 10 / 255, 28 / 255, 1);
+
+    // All four forms are uploaded once. Per frame the CPU sends ~14 numbers; the GPU moves every particle.
+    const N = innerWidth < 700 ? PM.countSmall : PM.count;
+    function attr(name, data, size) { const l = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); }
+    const seed = new Float32Array(N * 4), burst = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      seed.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
+      const u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), m = 0.5 + Math.random() ** 2 * 2.2;
+      burst.set([s * Math.cos(t) * m, u * m, s * Math.sin(t) * m], i * 3);
+    }
+    attr('seed', seed, 4); attr('burst', burst, 3); attr('head', headPoints(N), 3);
+    const fontReady = document.fonts ? document.fonts.ready : Promise.resolve();
+    attr('word', wordPoints(N, PM.word), 3);
+    fontReady.then(() => attr('word', wordPoints(N, PM.word), 3));
+
+    // ---- state ----
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let W = 0, H = 0, pr = 1, time = 0, last = performance.now(), paused = false, visible = true, running = false;
+    let release = 0, releasing = false, target = 0, cur = 0, lens = 0, frameAvg = 16, slowT = 0, drawN = N;
+    const ptr = { x: -1e4, y: -1e4, in: false, sx: 0, sy: 0 };
+    const HOLD = PM.holdVh / 100, TRAV = PM.travelVh / 100;
+    track.style.height = `${(3 * HOLD + 2 * TRAV) * 100 + 100}svh`;
+    const releaseBtn = document.getElementById('release'), hint = document.getElementById('hint');
+    function resize() {
+      pr = Math.min(devicePixelRatio || 1, PM.maxPixelRatio); W = innerWidth; H = stage.clientHeight;
+      canvas.width = Math.round(W * pr); canvas.height = Math.round(H * pr); gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(U.res, canvas.width, canvas.height); gl.uniform1f(U.aspect, W / H); gl.uniform1f(U.dpr, pr); gl.uniform1f(U.lensR, PM.lensRadius * pr);
+    }
+    function scrollStage() {   // 0..2 over the track, holding at each form
+      const y = Math.max(0, -track.getBoundingClientRect().top) / H;
+      let x = y; for (let k = 0; k < 3; k++) { if (x <= HOLD) return k; x -= HOLD; if (k === 2) return 2; if (x <= TRAV) return k + x / TRAV; x -= TRAV; }
+      return 2;
+    }
+    function doRelease() { if (release > 0 || releasing) return; releasing = true; releaseBtn.hidden = true; hint.textContent = 'scroll ↓'; if (reduce.matches) release = 1; wake(); }
+    releaseBtn.addEventListener('click', doRelease);
+    addEventListener('scroll', () => { target = scrollStage(); if (target > 0.02) doRelease(); wake(); }, { passive: true });
+    addEventListener('resize', () => { resize(); wake(); });
+    stage.addEventListener('pointermove', (e) => { ptr.x = e.clientX * pr; ptr.y = (H - e.clientY) * pr; ptr.in = true; wake(); });
+    stage.addEventListener('pointerleave', () => { ptr.in = false; });
+    document.getElementById('pause').addEventListener('click', (e) => { paused = !paused; e.currentTarget.setAttribute('aria-pressed', paused); wake(); });
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }).observe(track);
+    reduce.addEventListener('change', wake);
+    function wake() { if (!running && visible) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    function frame(now) {
+      if (!visible) { running = false; return; }
+      const dt = Math.min((now - last) / 1000, 0.1); last = now;
+      const still = reduce.matches, moving = !paused && !still;
+      if (moving) time += dt;
+      if (releasing) { release = still ? 1 : Math.min(1, release + dt / PM.releaseSeconds); if (release >= 1) releasing = false; }
+      cur = still ? target : cur + (target - cur) * (1 - Math.exp(-dt * 6));
+      const s = ss(0, 1, release) + cur;
+      ptr.sx += ((ptr.in ? ptr.x / canvas.width * 2 - 1 : 0) - ptr.sx) * (1 - Math.exp(-dt * 4));
+      ptr.sy += ((ptr.in ? ptr.y / canvas.height * 2 - 1 : 0) - ptr.sy) * (1 - Math.exp(-dt * 4));
+      lens += ((ptr.in && !still ? 1 : 0) - lens) * (1 - Math.exp(-dt * 6));
+      // the head turns all the way round while you scroll through its hold, and looks towards the pointer
+      const headScroll = Math.min(1, Math.max(0, cur / (HOLD + TRAV)));
+      const yaw = -1.05 + headScroll * Math.PI * 1.4 + (still ? 0 : ptr.sx * PM.follow + Math.sin(time * 0.3) * 0.08);
+      gl.uniform1f(U.stage, s); gl.uniform1f(U.time, time); gl.uniform1f(U.yaw, yaw); gl.uniform1f(U.pitch, still ? 0 : -ptr.sy * 0.22);
+      gl.uniform1f(U.lensOn, lens); gl.uniform2f(U.mouse, ptr.x, ptr.y); gl.uniform1f(U.pulse, still ? 0.6 : 1);
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.POINTS, 0, drawN);
+      const shown = Math.round(s);
+      document.querySelectorAll('.caption').forEach((c) => { c.dataset.on = +c.dataset.stage === shown && Math.abs(s - shown) < 0.3; });
+      hint.style.opacity = s > 1.5 ? 0 : '';
+      // frame-time guard: draw fewer particles if frames are genuinely late (blending cost scales with count x size)
+      frameAvg += (dt * 1000 - frameAvg) * 0.05; slowT = frameAvg > 24 ? slowT + dt : 0;
+      if (slowT > 2 && drawN > N * 0.4) { drawN = Math.round(drawN * 0.75); slowT = 0; }
+      const busy = moving || releasing || Math.abs(target - cur) > 1e-4 || Math.abs(lens - (ptr.in && !still ? 1 : 0)) > 0.01;
+      if (busy) requestAnimationFrame(frame); else running = false;
+    }
+    resize(); target = cur = scrollStage(); if (target > 0.02) { release = 1; releaseBtn.hidden = true; }
+    wake();
+  </script>
+</body>
+</html>

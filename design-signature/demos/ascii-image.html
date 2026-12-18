@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: images rendered from text characters</title>
+  <style>
+    :root { --paper: #efece4; --ink: #202020; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--paper); color: var(--ink); font: 18px/1.5 "Segoe UI Variable Display", "Helvetica Neue", Helvetica, sans-serif; overflow-x: clip; }
+    h1, h2 { font-weight: 600; font-size: clamp(2.2rem, 4.6vw, 4.4rem); line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+    p { max-width: 52ch; }
+    .tag { font: 14px/1.4 var(--mono); text-transform: uppercase; }
+    .pause { font: 12px/1 var(--mono); text-transform: uppercase; padding: 12px; border: 0; border-radius: 4px; background: #dedbd2; color: #202020; cursor: pointer; }
+    .pause[aria-pressed="true"]::after { content: "d"; }
+    :focus-visible { outline: 2px solid #c2500a; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+    body { background: #191919; color: #f4f1ea; }
+    .feature { position: relative; min-height: 100svh; padding: 12vh 5vw; display: grid; align-content: center; justify-items: start; gap: 24px; overflow: hidden; isolation: isolate; }
+    .feature > :not(canvas, button) { pointer-events: none; }
+    .feature > h1, .feature > p { max-width: 40%; }
+    .field { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; touch-action: pan-y; cursor: pointer; }
+    .cards { padding: 4vh 5vw 16vh; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .card { color: inherit; text-decoration: none; display: grid; gap: 12px; }
+    .shot { position: relative; aspect-ratio: 16 / 9; background: #111; }
+    .shot > * { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .5s ease-out; }
+    .shot .photo { opacity: 0; }
+    .card:focus-visible .photo { opacity: 1; } .card:focus-visible .ascii { opacity: 0; }
+    @media (hover: hover) { .card:hover .photo { opacity: 1; } .card:hover .ascii { opacity: 0; } }
+    @media (max-width: 900px) {
+      .feature { align-content: start; min-height: 150svh; } .feature > h1, .feature > p { max-width: none; }
+      .cards { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { .shot > * { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="feature">
+      <canvas class="field" role="img" aria-label="A ringed planet, drawn out of lines of text"></canvas>
+      <p class="tag">Pattern demo</p>
+      <h1>A picture you can read.</h1>
+      <p>Every cell is a letter from a sentence, and brightness is its opacity. Move over the planet, then click it.</p>
+      <button class="pause" type="button" aria-pressed="false">Pause</button>
+    </section>
+    <section class="cards" aria-label="Example projects">
+      <a class="card" href="#one"><div class="shot" data-scene="valley" data-alt="Poster of a pale sun behind blue hills"></div><span class="tag">Hover for the original</span></a>
+      <a class="card" href="#two"><div class="shot" data-scene="planet" data-alt="Poster of a ringed planet"></div><span class="tag">The classic character ramp</span></a>
+    </section>
+  </main>
+  <script>
+    const ASCII = {
+      ramp: '.:-=+*#%@', rampCols: 120,                        // thumbnails: dark to light, for a dark page (reverse it on a light one)
+      cell: 14, aspect: 0.55,                                  // field: row height in px, glyph width / height
+      text: 'look closer · the image is the text · every row starts somewhere else · nothing here is a photograph · ',
+      scramble: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/+*#',
+      floor: 0.01, gamma: 0.6,                                 // opacity = max(floor, brightness) ^ gamma; floor keeps the whole page faintly written on
+      twinkleShare: 0.08, twinklePeriod: 35, twinkleHz: 2.5,   // share of cells changing at once, s per cycle, changes per s
+      lens: 0.35, rippleSeconds: 1.8, idleFps: 15,
+    };
+    // ---- pictures: stand-ins. For a real one, pass a same-origin or CORS-enabled <img> to brightness(). ----
+    const SCENES = {
+      planet(g, w, h) {
+        const r = Math.min(w, h) * 0.23;
+        g.fillStyle = '#05060a'; g.fillRect(0, 0, w, h);
+        g.translate(w / 2, h / 2); g.rotate(-0.35);
+        const ring = (from, to) => {
+          for (const [size, light] of [[2.08, 70], [1.92, 150], [1.76, 105]]) {
+            g.strokeStyle = `rgb(${light},${light * 0.85},${light * 0.65})`; g.lineWidth = r * 0.12;
+            g.beginPath(); g.ellipse(0, 0, r * size, r * size * 0.2, 0, from, to); g.stroke();
+          }
+        };
+        ring(Math.PI, 2 * Math.PI);
+        g.save(); g.beginPath(); g.arc(0, 0, r, 0, 2 * Math.PI); g.clip();
+        for (let i = 0; i < 14; i++) { const l = 150 + 95 * Math.abs(Math.sin(i * 2.3)); g.fillStyle = `rgb(${l},${l * 0.8},${l * 0.55})`; g.fillRect(-r, -r + i * r / 7, 2 * r, r / 7 + 1); }
+        const shade = g.createRadialGradient(-r * 0.5, -r * 0.5, r * 0.1, -r * 0.2, -r * 0.2, r * 1.35);
+        shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(0.55, 'rgba(0,0,0,.35)'); shade.addColorStop(1, 'rgba(0,0,0,.97)');
+        g.fillStyle = shade; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
+        ring(0, Math.PI);
+      },
+      valley(g, w, h) {
+        const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#1c2747'); sky.addColorStop(0.7, '#e79a6b');
+        g.fillStyle = sky; g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffe9c9'; g.beginPath(); g.arc(w * 0.66, h * 0.36, h * 0.17, 0, 2 * Math.PI); g.fill();
+        ['#8d6f8d', '#56597f', '#2e3a5e', '#10182c'].forEach((c, i) => {
+          g.fillStyle = c; g.beginPath(); g.moveTo(0, h);
+          for (let x = 0; x <= w; x += 4) g.lineTo(x, h * (0.56 + i * 0.11) + Math.sin(x / w * (5 + i * 3) + i * 2) * h * 0.09 + Math.sin(x / w * 23 + i) * h * 0.015);
+          g.lineTo(w, h); g.fill();
+        });
+      },
+    };
+    const sheet = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
+    const draw = (name, w, h) => { const c = sheet(w, h); SCENES[name](c.getContext('2d'), w, h); return c; };
+
+    // Shrink the picture to one pixel per character, take luminance, then stretch contrast to the full 0..1 range.
+    function brightness(picture, cols, rows) {
+      const g = sheet(cols, rows).getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high'; g.drawImage(picture, 0, 0, cols, rows);
+      const px = g.getImageData(0, 0, cols, rows).data;
+      const out = Float32Array.from({ length: cols * rows }, (_, i) => (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255);
+      const low = out.reduce((a, b) => Math.min(a, b), 1), high = out.reduce((a, b) => Math.max(a, b), 0);
+      return out.map((v) => (v - low) / (high - low || 1));
+    }
+    const FONT = 'ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace';
+    const fit = (canvas) => { const d = Math.min(devicePixelRatio || 1, 2); canvas.width = canvas.clientWidth * d; canvas.height = canvas.clientHeight * d; };
+
+    // ---- A. thumbnail: character ramp, drawn once, original on hover ----
+    for (const box of document.querySelectorAll('.shot')) {
+      const photo = draw(box.dataset.scene, 960, 540), art = document.createElement('canvas');
+      photo.className = 'photo'; photo.setAttribute('aria-hidden', 'true');
+      art.className = 'ascii'; art.setAttribute('role', 'img'); art.setAttribute('aria-label', box.dataset.alt);
+      box.append(photo, art);
+      new ResizeObserver(() => {
+        fit(art);
+        const cols = Math.min(ASCII.rampCols, Math.round(art.clientWidth / 5)), rows = Math.round(cols * 9 / 16 * ASCII.aspect);
+        const g = art.getContext('2d'), cw = art.width / cols, ch = art.height / rows;
+        g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${ch}px ${FONT}`;
+        brightness(photo, cols, rows).forEach((v, i) => {
+          g.globalAlpha = 0.12 + 0.88 * v ** 0.85; // glyph and opacity both carry the tone: smoother than either alone
+          g.fillText(ASCII.ramp[Math.round(v * (ASCII.ramp.length - 1))], (i % cols + 0.5) * cw, (Math.floor(i / cols) + 0.5) * ch);
+        });
+      }).observe(art);
+    }
+
+    // ---- B. live field: readable text, brightness as opacity ----
+    const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const hash = (n) => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+    const pickScramble = (n) => ASCII.scramble[Math.floor(hash(n) * ASCII.scramble.length)];
+    const field = document.querySelector('.field'), ctx = field.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
+    const words = ASCII.text.toUpperCase(), chars = [...new Set(words + ASCII.scramble)], sheetAt = new Map(chars.map((c, i) => [c, i]));
+    const picture = draw('planet', 700, 700), atlas = document.createElement('canvas');
+    const mouse = { x: 0, y: 0, tx: 0, ty: 0, on: 0, inside: false }, ripples = [];
+    let cols, rows, cw, ch, light, base, drawn, seeds, starts, time = 0, last = 0, shown = 0, frame = 0, inView = true, paused = false;
+
+    function resize() {
+      fit(field);
+      rows = Math.round(field.clientHeight / ASCII.cell); cols = Math.round(field.clientWidth / (ASCII.cell * ASCII.aspect));
+      cw = field.width / cols; ch = field.height / rows;
+      // Square picture: right-hand side on wide screens, below the text on narrow ones.
+      const narrow = field.clientWidth <= 900;
+      const high = Math.round(Math.min(rows * (narrow ? 0.55 : 1), cols * ASCII.aspect * (narrow ? 1 : 0.6))), across = Math.round(high / ASCII.aspect);
+      const left = cols - across, top = narrow ? rows - high : Math.round((rows - high) / 2), tone = brightness(picture, across, high);
+      light = new Float32Array(cols * rows).fill(ASCII.floor);
+      tone.forEach((v, i) => { const x = left + i % across; if (x >= 0) light[(top + Math.floor(i / across)) * cols + x] = Math.max(ASCII.floor, v); });
+      seeds = Float32Array.from(light, (_, i) => hash(i % cols * 127.1 + Math.floor(i / cols) * 311.7));
+      drawn = new Uint16Array(cols * rows); // the canvas was just cleared by fit()
+      base = light.map((v) => v ** ASCII.gamma);
+      starts = Array.from({ length: rows }, (_, y) => Math.floor(hash(y + 0.5) * words.length)); // without this, equal words stack in diagonals
+      const aw = Math.floor(cw), g = atlas.getContext('2d');
+      atlas.width = aw * chars.length; atlas.height = Math.floor(ch); // rounded down, so a tile never spills into the next cell
+      g.fillStyle = '#f4f1ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `500 ${ch * 0.74}px ${FONT}`;
+      chars.forEach((c, i) => g.fillText(c, (i + 0.5) * aw, ch * 0.56));
+      render();
+    }
+    const distance = (dx, dy) => Math.hypot(dx, dy / ASCII.aspect); // cells are not square
+    function render() {
+      const half = cols / 2, aw = atlas.width / chars.length, ah = atlas.height;
+      for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+        const seed = seeds[i];
+        let wave = 0;
+        for (const r of ripples) {
+          const t = (time - r.t) / ASCII.rippleSeconds, front = smooth(0, 1, t) * 1.6 * half;
+          wave = Math.max(wave, (1 - smooth(0, 0.425 * half, Math.abs(distance(x - r.x, y - r.y) - front))) * smooth(0, 0.22, t) * (1 - smooth(0.78, 1, t)));
+        }
+        const lens = mouse.on > 0.01 ? (1 - smooth(0, ASCII.lens * half, distance(x - mouse.x, y - mouse.y))) * mouse.on : 0;
+        let alpha = seed < lens * 2.5 ? 0 : base[i] * (1 - lens), char = words[(x + starts[y]) % words.length];
+        if (seed < wave * 0.5) { alpha = 1; char = pickScramble(seed * 7.1 + Math.floor(time * 24)); }
+        else if (light[i] > ASCII.floor && (time / ASCII.twinklePeriod + seed * 53) % 1 < ASCII.twinkleShare) char = pickScramble(seed * 17.1 + Math.floor(time * ASCII.twinkleHz));
+        // (seed * 53: own phase, or the lens would erase exactly the cells that are due to flicker)
+        // Repaint a cell only when its letter or its (rounded) opacity changed: an idle field costs almost nothing.
+        const level = char === ' ' ? 0 : Math.round(alpha * 31), tile = level && sheetAt.get(char), key = level * 256 + tile;
+        if (key === drawn[i]) continue;
+        drawn[i] = key;
+        const left = Math.round(x * cw), top = Math.round(y * ch);
+        ctx.clearRect(left, top, Math.round((x + 1) * cw) - left, Math.round((y + 1) * ch) - top);
+        if (level) { ctx.globalAlpha = level / 31; ctx.drawImage(atlas, tile * aw, 0, aw, ah, left, top, aw, ah); }
+      }
+    }
+    function tick(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!paused || ripples.length) time += dt;
+      while (ripples[0] && time - ripples[0].t > ASCII.rippleSeconds) ripples.shift();
+      mouse.on += ((mouse.inside ? 1 : 0) - mouse.on) * (1 - Math.exp(-6 * dt));
+      mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-14 * dt));
+      mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-14 * dt));
+      // Full rate only while someone is playing with it.
+      if (ripples.length || mouse.on > 0.01 || now - shown > 1000 / ASCII.idleFps) { shown = now; render(); }
+      frame = requestAnimationFrame(tick);
+    }
+    function sync() {
+      cancelAnimationFrame(frame);
+      if (inView && !document.hidden && !still.matches) { last = performance.now(); frame = requestAnimationFrame(tick); }
+      else if (light) { ripples.length = 0; mouse.on = 0; render(); }
+    }
+    resize(); // before any pointer event: a pointer already resting here on load needs cols and rows
+    const aim = (e) => { const r = field.getBoundingClientRect(); mouse.tx = (e.clientX - r.left) / r.width * cols; mouse.ty = (e.clientY - r.top) / r.height * rows; };
+    field.addEventListener('pointerenter', (e) => { aim(e); mouse.x = mouse.tx; mouse.y = mouse.ty; mouse.inside = true; });
+    field.addEventListener('pointermove', aim);
+    for (const type of ['pointerleave', 'pointercancel']) field.addEventListener(type, () => { mouse.inside = false; });
+    field.addEventListener('click', (e) => { if (still.matches) return; aim(e); ripples.push({ t: time, x: mouse.tx, y: mouse.ty }); if (ripples.length > 4) ripples.shift(); });
+    const pause = document.querySelector('.pause');
+    pause.addEventListener('click', () => { paused = !paused; pause.setAttribute('aria-pressed', paused); });
+    new ResizeObserver(resize).observe(field);
+    new IntersectionObserver(([e]) => { inView = e.isIntersecting; sync(); }).observe(field);
+    document.addEventListener('visibilitychange', sync);
+    still.addEventListener('change', sync);
+  </script>
+</body>
+</html>

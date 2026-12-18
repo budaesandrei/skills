@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roles &amp; permissions · Atlas Robotics workspace</title>
+<style>
+  :root {
+    --bg:#f6f6f4; --panel:#fff; --ink:#18181b; --ink2:#4a4a52; --muted:#8a8a92; --line:#e4e3de; --line2:#f0efeb;
+    --acc:#0f766e; --accbg:#e6f3f1;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 var(--sans); color:var(--ink); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .demo-tag { margin:0; padding:7px 16px; font:12px/1.4 var(--mono); color:#a9a9ad; background:var(--ink); text-align:center; }
+  .demo-tag b { color:#fff; }
+
+  .top { display:flex; align-items:center; gap:14px; padding:14px 28px; background:#fff; border-bottom:1px solid var(--line); }
+  .ws { display:flex; align-items:center; gap:10px; font-weight:600; }
+  .ws i { width:24px; height:24px; border-radius:6px; background:var(--ink); color:#fff; font:700 12px/24px var(--sans); text-align:center; font-style:normal; }
+  .top small { color:var(--muted); font-size:13px; }
+  .top .me { margin-left:auto; width:28px; height:28px; border-radius:50%; background:#d9e7e4; display:grid; place-items:center; font-size:12px; font-weight:600; color:var(--acc); }
+  .tabs { scrollbar-width:none; display:flex; gap:4px; padding:0 28px; background:#fff; border-bottom:1px solid var(--line); overflow-x:auto; }
+  .tabs a { padding:12px 10px; color:var(--ink2); text-decoration:none; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tabs a[aria-current] { color:var(--ink); border-color:var(--ink); font-weight:550; }
+
+  main { padding:22px 28px 36px; max-width:1500px; margin:0 auto; }
+  .head { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+  h1 { font-size:21px; margin:0; letter-spacing:-.015em; }
+  .head p { margin:3px 0 0; color:var(--ink2); }
+  .save { margin-left:auto; display:flex; align-items:center; gap:10px; }
+  .save span { color:var(--muted); font-size:13px; }
+  .save span.dirty { color:var(--ink); }
+  button { font:500 13.5px/1 var(--sans); padding:9px 13px; border-radius:7px; border:1px solid #d2d1cb; background:#fff; color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:disabled { opacity:.45; cursor:default; }
+
+  .layout { display:grid; grid-template-columns:minmax(340px, 420px) 1fr; gap:16px; align-items:start; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+
+  fieldset { border:0; margin:0; padding:0; }
+  legend { font:11px/1 var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.08em; padding:16px 16px 10px; }
+  .roles { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; padding:0 14px 14px; border-bottom:1px solid var(--line); }
+  .roles label { position:relative; display:block; border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; }
+  .roles input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+  .roles b { display:block; font-weight:600; font-size:13.5px; }
+  .roles small { color:var(--muted); font-size:12px; }
+  .roles label:has(input:checked) { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+  .roles label:has(input:focus-visible) { outline:2px solid var(--acc); outline-offset:2px; }
+  .inherits { padding:12px 16px 4px; font-size:13px; color:var(--ink2); }
+  .inherits code { font:12px var(--mono); background:var(--line2); padding:2px 6px; border-radius:4px; color:var(--ink); }
+
+  ul.perms { list-style:none; margin:0; padding:6px 8px 10px; }
+  .perms li { display:grid; grid-template-columns:22px 1fr auto; gap:4px 10px; align-items:start; padding:9px 8px; border-radius:8px; }
+  .perms li.hl { background:var(--accbg); }
+  .perms input { width:16px; height:16px; margin:2px 0 0; accent-color:var(--ink); cursor:pointer; }
+  .perms input:disabled { cursor:not-allowed; accent-color:#9a9aa0; }
+  .perms label { cursor:pointer; font-weight:550; }
+  .perms li p { grid-column:2; margin:0; color:var(--muted); font-size:12.5px; }
+  .tag { font:11px/1 var(--mono); padding:4px 6px; border-radius:4px; background:var(--line2); color:var(--ink2); white-space:nowrap; }
+  .tag.direct { background:var(--accbg); color:var(--acc); }
+  .perms li.off .tag { visibility:hidden; }
+
+  .graph { position:relative; overflow:hidden; }
+  .graph canvas { background:radial-gradient(circle, #dddcd6 1px, transparent 1.2px) 0 0 / 24px 24px; display:block; width:100%; height:600px; touch-action:none; cursor:grab; }
+  .graph canvas.dragging { cursor:grabbing; }
+  .legend { position:absolute; left:14px; bottom:12px; display:flex; gap:16px; flex-wrap:wrap; font:11.5px/1 var(--mono); color:var(--ink2); background:rgba(255,255,255,.94); padding:8px 10px; border-radius:6px; border:1px solid var(--line); }
+  .legend span { display:inline-flex; align-items:center; gap:7px; }
+  .legend i { display:inline-block; width:22px; height:0; border-top:2px solid var(--acc); }
+  .legend i.f { border-top:1.5px solid rgba(24,24,27,.28); }
+  .legend i.d { border-top:1.5px dashed var(--ink); }
+  .ghint { position:absolute; right:14px; top:12px; font-size:12.5px; color:var(--muted); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  @media (max-width:900px) {
+    .top, .tabs, main { padding-left:14px; padding-right:14px; }
+    .layout { grid-template-columns:1fr; }
+    .graph canvas { height:440px; }
+    .save { margin-left:0; width:100%; }
+    .ghint { display:none; }
+  }
+</style>
+</head>
+<body>
+<p class="demo-tag"><b>Permission graph</b> · pick a role, toggle its permissions in the list, and drag nodes in the graph.</p>
+<header class="top"><div class="ws"><i>A</i>Atlas Robotics</div><small>Workspace settings</small><span class="me" aria-label="Signed in as Priya Nandakumar">PN</span></header>
+<nav class="tabs" aria-label="Settings"><a href="#">General</a><a href="#">Members</a><a href="#" aria-current="page">Roles &amp; permissions</a><a href="#">Billing</a><a href="#">Security</a><a href="#">Audit log</a></nav>
+
+<main>
+  <div class="head">
+    <div><h1>Roles &amp; permissions</h1><p>Roles inherit everything from the role below them. Grant a permission once, at the lowest role that needs it.</p></div>
+    <div class="save"><span id="dirty" role="status">No unsaved changes</span><button type="button" id="discard" disabled>Discard</button><button type="button" class="primary" id="saveBtn" disabled>Save changes</button></div>
+  </div>
+
+  <div class="layout">
+    <form class="card" id="form" onsubmit="return false">
+      <fieldset><legend>Role</legend><div class="roles" id="roles"></div></fieldset>
+      <p class="inherits" id="inherits"></p>
+      <fieldset><legend class="sr" id="permLegend">Permissions</legend><ul class="perms" id="perms"></ul></fieldset>
+    </form>
+
+    <section class="card graph" aria-label="Graph of roles and permissions">
+      <canvas id="cv" role="img" aria-label="Graph view of the same roles and permissions as the list."></canvas>
+      <span class="ghint">Drag any node · click one to select it</span>
+      <div class="legend" aria-hidden="true"><span><i></i>granted here</span><span><i class="f"></i>inherited</span><span><i class="d"></i>inherits from</span></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  // ---------- data (the list is the source of truth; the graph is drawn from it)
+  const ROLES = [
+    { id:'owner',   name:'Owner',   n:1,  parent:'admin' },
+    { id:'admin',   name:'Admin',   n:3,  parent:'editor' },
+    { id:'editor',  name:'Editor',  n:12, parent:'viewer' },
+    { id:'analyst', name:'Analyst', n:5,  parent:'viewer' },
+    { id:'viewer',  name:'Viewer',  n:41, parent:null },
+    { id:'billing', name:'Billing', n:2,  parent:null },
+  ];
+  const PERMS = [
+    ['view', 'View projects', 'Open projects, runs and reports.'],
+    ['comment', 'Comment', 'Leave comments and mention people.'],
+    ['edit', 'Edit content', 'Change pipelines, configs and docs.'],
+    ['publish', 'Publish releases', 'Promote a build to the fleet.'],
+    ['export', 'Export data', 'Download telemetry as CSV or Parquet.'],
+    ['dash', 'Build dashboards', 'Create and share dashboards.'],
+    ['members', 'Manage members', 'Invite, remove and change roles.'],
+    ['keys', 'API keys', 'Create and revoke workspace keys.'],
+    ['invoices', 'View invoices', 'See invoices and usage.'],
+    ['plan', 'Change plan', 'Upgrade, downgrade or cancel.'],
+    ['delete', 'Delete workspace', 'Permanently delete everything.'],
+  ].map(([id, name, desc]) => ({ id, name, desc }));
+  const initial = {
+    owner:['plan','delete'], admin:['members','keys'], editor:['edit','publish'], analyst:['export','dash'],
+    viewer:['view','comment'], billing:['invoices','plan','view'],
+  };
+  let grants = clone(initial), saved = clone(initial), sel = 'editor';
+  function clone(o) { return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Set(v)])); }
+  const roleBy = Object.fromEntries(ROLES.map(r => [r.id, r]));
+  const permBy = Object.fromEntries(PERMS.map(p => [p.id, p]));
+  function chain(r) { const c = []; for (let p = roleBy[r].parent; p; p = roleBy[p].parent) c.push(p); return c; }
+  function inheritedFrom(r, perm) { return chain(r).find(a => grants[a].has(perm)); }
+
+  // ---------- list UI
+  const rolesEl = document.getElementById('roles'), permsEl = document.getElementById('perms');
+  rolesEl.innerHTML = ROLES.map(r => `<label><input type="radio" name="role" value="${r.id}"${r.id === sel ? ' checked' : ''}><b>${r.name}</b><small>${r.n} member${r.n > 1 ? 's' : ''}</small></label>`).join('');
+  rolesEl.addEventListener('change', e => selectRole(e.target.value));
+  permsEl.innerHTML = PERMS.map(p => `<li data-p="${p.id}"><input type="checkbox" id="p-${p.id}" aria-describedby="d-${p.id}"><label for="p-${p.id}">${p.name}</label><span class="tag" id="t-${p.id}"></span><p id="d-${p.id}">${p.desc}</p></li>`).join('');
+  permsEl.addEventListener('change', e => {
+    const p = e.target.id.slice(2);
+    e.target.checked ? grants[sel].add(p) : grants[sel].delete(p);
+    renderList(); rebuild(); reheat(.45);
+  });
+
+  function selectRole(r) { sel = r; rolesEl.querySelector(`input[value="${r}"]`).checked = true; renderList(); rebuild(); reheat(.3); }
+  function renderList() {
+    const c = chain(sel);
+    document.getElementById('inherits').innerHTML = c.length
+      ? `<b>${roleBy[sel].name}</b> inherits ${c.map(x => `<code>${roleBy[x].name}</code>`).join(' → ')}`
+      : `<b>${roleBy[sel].name}</b> inherits nothing; it only has what is granted here.`;
+    document.getElementById('permLegend').textContent = `Permissions for ${roleBy[sel].name}`;
+    for (const p of PERMS) {
+      const box = document.getElementById('p-' + p.id), tag = document.getElementById('t-' + p.id), li = box.closest('li');
+      const from = inheritedFrom(sel, p.id), direct = grants[sel].has(p.id);
+      box.checked = direct || !!from;
+      box.disabled = !!from && !direct;
+      tag.className = 'tag' + (direct ? ' direct' : '');
+      tag.textContent = direct ? 'granted here' : from ? 'from ' + roleBy[from].name : '';
+      li.className = box.checked ? '' : 'off';
+      box.title = box.disabled ? `Inherited from ${roleBy[from].name}. Remove it there to revoke.` : '';
+    }
+    let changes = 0;
+    for (const r of ROLES) for (const p of PERMS) if (grants[r.id].has(p.id) !== saved[r.id].has(p.id)) changes++;
+    const d = document.getElementById('dirty');
+    d.textContent = changes ? `${changes} unsaved change${changes > 1 ? 's' : ''}` : 'No unsaved changes';
+    d.className = changes ? 'dirty' : '';
+    document.getElementById('discard').disabled = document.getElementById('saveBtn').disabled = !changes;
+  }
+  document.getElementById('saveBtn').onclick = () => { saved = clone(Object.fromEntries(Object.entries(grants).map(([k, v]) => [k, [...v]]))); renderList(); };
+  document.getElementById('discard').onclick = () => { grants = clone(Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, [...v]]))); renderList(); rebuild(); reheat(.45); };
+
+  // ---------- graph model
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv = document.getElementById('cv'), g = cv.getContext('2d');
+  let W = 600, H = 600, dpr = Math.min(2, devicePixelRatio || 1);
+  const nodes = [...ROLES.map((r, i) => ({ id: r.id, role: true, label: r.name, i })), ...PERMS.map((p, i) => ({ id: p.id, role: false, label: p.name, i }))];
+  const nodeBy = Object.fromEntries(nodes.map(n => [n.id, n]));
+  // deterministic start: roles on an inner ring, permissions on an outer ring
+  function seed() {
+    nodes.forEach(n => {
+      const k = n.role ? n.i / ROLES.length : (n.i + .5) / PERMS.length, a = k * Math.PI * 2 - Math.PI / 2, r = n.role ? .17 : .38;
+      n.x = W / 2 + Math.cos(a) * r * W; n.y = H / 2 + Math.sin(a) * r * H; n.vx = n.vy = 0;
+    });
+  }
+  let links = [];
+  const edgeState = new Map();   // key -> { born, died, link } for crisp grow/retract
+  function rebuild() {
+    const now = performance.now(), next = [];
+    for (const r of ROLES) {
+      if (r.parent) next.push({ a: r.id, b: r.parent, type: 'inherit', L: 130, k: .05 });
+      for (const p of grants[r.id]) next.push({ a: r.id, b: p, type: 'grant', L: 92, k: .09 });
+    }
+    for (const p of PERMS) { const f = inheritedFrom(sel, p.id); if (f && !grants[sel].has(p.id)) next.push({ a: sel, b: p.id, type: 'faint', L: 150, k: .012 }); }
+    const keys = new Set(next.map(l => l.a + '>' + l.b + ':' + l.type));
+    for (const l of next) { const key = l.a + '>' + l.b + ':' + l.type, e = edgeState.get(key); if (!e || e.died) edgeState.set(key, { born: e && e.died ? now - Math.max(0, 260 - (now - e.died)) : now, died: 0, link: l }); else e.link = l; }
+    for (const [key, e] of edgeState) if (!keys.has(key) && !e.died) e.died = now;
+    links = next;
+  }
+
+  // ---------- simulation: d3-style velocity Verlet with alpha cooling; sleeps when settled
+  const DEPTH = { viewer:0, billing:.4, editor:1, analyst:1, admin:2, owner:3 };
+  let alpha = 1, alphaTarget = 0;
+  const ALPHA_MIN = .004, DECAY = .028;
+  function tick() {
+    alpha += (alphaTarget - alpha) * DECAY;
+    const n = nodes.length;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const A = nodes[i], B = nodes[j]; let dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy;
+      if (l2 < 1) { dx = (i - j) * .3; dy = .5; l2 = 1; }
+      const s = (A.role && B.role ? 320 : A.role || B.role ? 170 : 110) * alpha / Math.max(l2, 300);
+      A.vx -= dx * s; A.vy -= dy * s; B.vx += dx * s; B.vy += dy * s;
+    }
+    for (const l of links) {
+      const A = nodeBy[l.a], B = nodeBy[l.b]; const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1;
+      const f = (d - l.L) / d * alpha * l.k * 2.5;
+      B.vx -= dx * f; B.vy -= dy * f; A.vx += dx * f; A.vy += dy * f;
+    }
+    const pad = 46;
+    for (const N of nodes) {
+      N.vx += (W / 2 - N.x) * .012 * alpha;
+      // roles drift to a height by seniority, so inheritance reads bottom to top
+      N.vy += ((N.role ? H * (.8 - DEPTH[N.id] * .2) : H / 2) - N.y) * (N.role ? .16 : .012) * alpha;
+      if (N.fixed) { N.x = N.fx; N.y = N.fy; N.vx = N.vy = 0; continue; }
+      N.vx *= .58; N.vy *= .58; N.x += N.vx; N.y += N.vy;
+      N.x = Math.max(pad + (N.role ? 0 : 80), Math.min(W - pad - (N.role ? 0 : 80), N.x)); N.y = Math.max(pad - 20, Math.min(H - pad - 10, N.y));
+    }
+  }
+
+  // ---------- drawing
+  let hover = null, raf = 0, visible = true;
+  const ACC = '#0f766e', INK = '#18181b';
+  function draw(t) {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const live = [];
+    for (const [key, e] of edgeState) {
+      const grow = Math.min(1, (t - e.born) / 260), shrink = e.died ? 1 - Math.min(1, (t - e.died) / 220) : 1;
+      if (e.died && shrink <= 0) { edgeState.delete(key); continue; }
+      live.push([e.link, Math.min(grow, shrink)]);
+    }
+    for (const [l, p] of live) {
+      const A = nodeBy[l.a], B = nodeBy[l.b], hot = l.a === sel || hover && (hover.id === l.a || hover.id === l.b);
+      const e = still ? 1 : 1 - Math.pow(1 - p, 3);
+      g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(A.x + (B.x - A.x) * e, A.y + (B.y - A.y) * e);
+      if (l.type === 'inherit') { g.setLineDash([5, 4]); g.strokeStyle = hot ? INK : '#9a9aa0'; g.lineWidth = 1.4; }
+      else if (l.type === 'faint') { g.setLineDash([]); g.strokeStyle = 'rgba(15,118,110,.32)'; g.lineWidth = 1.4; }
+      else { g.setLineDash([]); g.strokeStyle = l.a === sel ? ACC : hot ? INK : '#c9c8c2'; g.lineWidth = l.a === sel ? 2.2 : 1.3; }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    const eff = new Set([...grants[sel], ...chain(sel).flatMap(a => [...grants[a]])]);
+    g.textBaseline = 'middle';
+    for (const N of nodes) {
+      if (N.role) {
+        g.font = '600 12.5px ui-sans-serif, system-ui, "Segoe UI", sans-serif';
+        const w = g.measureText(N.label).width + 22, h = 26, on = N.id === sel;
+        g.beginPath(); g.roundRect(N.x - w / 2, N.y - h / 2, w, h, 13);
+        g.fillStyle = on ? ACC : INK; g.fill();
+        if (hover === N) { g.lineWidth = 2; g.strokeStyle = on ? '#0a4f4a' : '#000'; g.stroke(); }
+        g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(N.label, N.x, N.y + .5);
+      } else {
+        const on = eff.has(N.id), direct = grants[sel].has(N.id);
+        g.beginPath(); g.arc(N.x, N.y, hover === N ? 7 : 5.5, 0, Math.PI * 2);
+        g.fillStyle = direct ? ACC : on ? '#fff' : '#fff'; g.fill();
+        g.lineWidth = 1.5; g.strokeStyle = direct ? ACC : on ? ACC : '#b4b3ad'; g.stroke();
+        g.font = (direct ? '600 ' : '400 ') + '12px ui-sans-serif, system-ui, "Segoe UI", sans-serif';
+        g.fillStyle = on ? INK : '#9a9aa0';
+        // labels point away from the centre so they rarely run into the role pills
+        if (N.x < W / 2) { g.textAlign = 'right'; g.fillText(N.label, N.x - 11, N.y); } else { g.textAlign = 'left'; g.fillText(N.label, N.x + 11, N.y); }
+      }
+    }
+  }
+
+  // adaptive quality: if frames run slow, drop to 1x pixel ratio once and stay there
+  let slow = 0, lastT = 0;
+  function frame(t) {
+    raf = 0;
+    if (lastT && t - lastT > 24 && dpr > 1 && ++slow > 20) { dpr = 1; size(); }
+    lastT = t;
+    if (!still) tick();
+    if (visible) draw(t);
+    const animating = [...edgeState.values()].some(e => t - e.born < 270 || e.died);
+    if (alpha > ALPHA_MIN || alphaTarget > 0 || animating) wake(); else lastT = 0;
+  }
+  function wake() { if (!raf && !document.hidden && visible) raf = requestAnimationFrame(frame); }
+  function reheat(a) {
+    if (still) { alpha = 1; for (let i = 0; i < 260; i++) tick(); alpha = 0; draw(performance.now()); return; }
+    alpha = Math.max(alpha, a); wake();
+  }
+  function size() {
+    const r = cv.getBoundingClientRect(), ow = W, oh = H;
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (ow && nodes[0].x !== undefined) for (const N of nodes) { N.x *= W / ow; N.y *= H / oh; }
+    draw(performance.now());
+  }
+
+  // ---------- pointer: drag a node and the others respond; click selects
+  const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  function pick(x, y) {
+    let best = null, bd = 1e9;
+    for (const N of nodes) { const d = Math.hypot(N.x - x, N.y - y); const hit = N.role ? 34 : 16; if (d < hit && d < bd) { bd = d; best = N; } }
+    if (!best) for (const N of nodes) { const len = 12 + N.label.length * 6.5, L = N.x < W / 2 ? N.x - len : N.x, R = N.x < W / 2 ? N.x : N.x + len; if (!N.role && x > L && x < R && Math.abs(y - N.y) < 9) best = N; }
+    return best;
+  }
+  let drag = null, downAt = null, moved = false;
+  cv.addEventListener('pointerdown', e => {
+    const [x, y] = at(e), N = pick(x, y); if (!N) return;
+    drag = N; downAt = [x, y]; moved = false; N.fixed = true; N.fx = N.x; N.fy = N.y;
+    cv.setPointerCapture(e.pointerId); cv.classList.add('dragging');
+  });
+  cv.addEventListener('pointermove', e => {
+    const [x, y] = at(e);
+    if (drag) {
+      if (Math.hypot(x - downAt[0], y - downAt[1]) > 4) moved = true;
+      if (moved) { drag.fx = x; drag.fy = y; alphaTarget = .25; alpha = Math.max(alpha, .25); wake(); }
+      return;
+    }
+    const N = pick(x, y);
+    if (N !== hover) {
+      hover = N; cv.style.cursor = N ? 'grab' : 'default';
+      permsEl.querySelectorAll('li').forEach(li => li.classList.toggle('hl', !!N && !N.role && li.dataset.p === N.id));
+      if (still) draw(performance.now()); else { if (!raf) draw(performance.now()); }
+    }
+  });
+  const end = () => {
+    if (!drag) return;
+    const N = drag; drag = null; N.fixed = false; alphaTarget = 0; cv.classList.remove('dragging');
+    if (!moved) { if (N.role) selectRole(N.id); else { const b = document.getElementById('p-' + N.id); b.focus(); b.closest('li').classList.add('hl'); } }
+    else if (still) reheat(1);
+    wake();
+  };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { if (!drag && hover) { hover = null; permsEl.querySelectorAll('li.hl').forEach(li => li.classList.remove('hl')); draw(performance.now()); } });
+
+  document.addEventListener('visibilitychange', wake);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }).observe(cv);
+  new ResizeObserver(() => { size(); wake(); }).observe(cv);
+
+  // start nearly settled so the first impression is calm, then let the last bit of motion play
+  const r0 = cv.getBoundingClientRect(); W = r0.width; H = r0.height;
+  seed(); renderList(); rebuild();
+  for (const e of edgeState.values()) e.born = -1e6;
+  for (let i = 0; i < 160; i++) tick();
+  size();
+  if (still) reheat(1); else wake();
+})();
+</script>
+</body>
+</html>

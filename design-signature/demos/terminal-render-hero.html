@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halyard: preview environments for every pull request</title>
+<script>
+  // Decide before first paint whether the page boots from its log: once per visit, again on an explicit reload.
+  (function () {
+    var d = document.documentElement, nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+    var seen = false; try { seen = sessionStorage.getItem('halyard-booted') === '1'; } catch (e) {}
+    var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still && (!seen || nav.type === 'reload')) d.classList.add('boot');
+    // if the main script never runs, show the page instead of leaving it hidden
+    setTimeout(function () { if (!window.__bootRan) d.classList.remove('boot'); }, 3000);
+  })();
+</script>
+<style>
+  :root {
+    --paper:#f3f2ee; --paper2:#eae8e1; --ink:#121211; --ink2:#3c3b37; --muted:#77746c; --line:#d6d3ca;
+    --acc:#ff5b1f; --ok:#2fb36b; --term:#111110; --termline:#2a2a27;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--paper); }
+  body { margin:0; font:16px/1.55 var(--sans); color:var(--ink); background:var(--paper); -webkit-font-smoothing:antialiased; }
+  a { color:inherit; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:3px; border-radius:4px; }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 32px; }
+  .mono { font-family:var(--mono); }
+
+  /* demo label */
+  .demo-tag { margin:0; padding:7px 16px; font:12px/1.4 var(--mono); color:#b9b6ad; background:var(--ink); text-align:center; }
+  .demo-tag b { color:#f3f2ee; font-weight:600; }
+
+  /* nav */
+  header.nav { display:flex; align-items:center; gap:28px; height:68px; border-bottom:1px solid var(--line); }
+  .logo { display:flex; align-items:center; gap:9px; font:600 17px/1 var(--mono); letter-spacing:-.02em; text-decoration:none; }
+  .logo svg { display:block; }
+  .nav ul { display:flex; gap:22px; list-style:none; margin:0; padding:0; font-size:14.5px; color:var(--ink2); }
+  .nav ul a { text-decoration:none; }
+  .nav ul a:hover { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
+  .nav .right { margin-left:auto; display:flex; gap:10px; align-items:center; }
+  .btn { display:inline-flex; align-items:center; gap:8px; font:500 14.5px/1 var(--sans); padding:11px 16px; border-radius:8px; border:1px solid var(--ink); background:var(--ink); color:var(--paper); text-decoration:none; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--ink); border-color:var(--line); }
+  .btn:hover { background:#000; } .btn.ghost:hover { background:var(--paper2); }
+
+  /* hero */
+  .hero { display:grid; grid-template-columns:1.05fr .95fr; gap:40px; align-items:center; padding:64px 0 56px; }
+  .eyebrow { display:inline-flex; gap:10px; align-items:center; font:12.5px/1 var(--mono); color:var(--ink2); border:1px solid var(--line); border-radius:999px; padding:7px 12px 7px 8px; background:#fbfaf7; }
+  .eyebrow i { font-style:normal; background:var(--acc); color:#fff; border-radius:999px; padding:3px 7px; }
+  h1 { font-size:clamp(38px,5.2vw,66px); line-height:1.02; letter-spacing:-.035em; font-weight:700; margin:22px 0 18px; }
+  h1 em { font-style:normal; font-family:var(--mono); font-weight:500; letter-spacing:-.06em; color:var(--acc); }
+  .lede { font-size:18.5px; color:var(--ink2); max-width:33em; margin:0 0 28px; }
+  .cta { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .install { display:inline-flex; align-items:center; gap:12px; font:14px/1 var(--mono); background:var(--term); color:#e9e7e0; padding:13px 14px 13px 16px; border-radius:8px; }
+  .install span { color:var(--acc); }
+  .install button { font:12px/1 var(--mono); background:#2a2a27; color:#cfccc3; border:0; border-radius:5px; padding:6px 8px; cursor:pointer; }
+  .art { position:relative; aspect-ratio:1/1; max-width:480px; justify-self:end; width:100%; }
+  .art svg { width:100%; height:100%; display:block; overflow:visible; }
+
+  /* logos */
+  .logos { display:flex; flex-wrap:wrap; align-items:center; gap:18px 44px; padding:26px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); color:var(--muted); }
+  .logos small { font:12px/1 var(--mono); text-transform:uppercase; letter-spacing:.08em; }
+  .logos b { font-size:19px; letter-spacing:-.02em; color:#5f5c55; }
+  .logos b:nth-child(3) { font-family:var(--mono); font-weight:600; letter-spacing:-.05em; }
+  .logos b:nth-child(4) { font-style:italic; font-family:Georgia, serif; }
+  .logos b:nth-child(6) { letter-spacing:.18em; font-size:15px; }
+
+  /* features */
+  section { padding:88px 0 0; }
+  h2 { font-size:clamp(28px,3.2vw,40px); letter-spacing:-.03em; line-height:1.08; margin:0 0 14px; max-width:20em; }
+  .kicker { font:12.5px/1 var(--mono); color:var(--acc); margin:0 0 14px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin-top:40px; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#fbfaf7; }
+  .grid3 article { padding:28px 26px 30px; border-left:1px solid var(--line); }
+  .grid3 article:first-child { border-left:0; }
+  .grid3 h3 { font-size:18px; margin:14px 0 8px; letter-spacing:-.01em; }
+  .grid3 p { margin:0; color:var(--ink2); font-size:15px; }
+  .grid3 code { font:12.5px/1 var(--mono); color:var(--muted); }
+
+  /* config */
+  .split { display:grid; grid-template-columns:.9fr 1.1fr; gap:48px; align-items:start; }
+  .split ul { padding:0; margin:22px 0 0; list-style:none; display:grid; gap:12px; color:var(--ink2); }
+  .split li::before { content:"→ "; font-family:var(--mono); color:var(--acc); }
+  pre.code { margin:0; background:var(--term); color:#d9d6cd; font:13.5px/1.75 var(--mono); padding:22px 24px; border-radius:12px; overflow:auto; }
+  pre.code .c { color:#7d7a70; } pre.code .k { color:#ff9a6b; } pre.code .s { color:#9fd8a8; } pre.code .h { color:#f0eee7; font-weight:600; }
+
+  /* pricing */
+  .price { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:36px; }
+  .tier { border:1px solid var(--line); border-radius:12px; padding:24px; background:#fbfaf7; }
+  .tier.hot { border-color:var(--ink); background:var(--ink); color:var(--paper); }
+  .tier.hot p, .tier.hot li { color:#c9c6bd; }
+  .tier h3 { margin:0; font:600 13px/1 var(--mono); text-transform:uppercase; letter-spacing:.08em; }
+  .tier .amt { font-size:40px; font-weight:700; letter-spacing:-.04em; margin:16px 0 4px; }
+  .tier .amt small { font-size:15px; font-weight:400; letter-spacing:0; color:var(--muted); }
+  .tier p { margin:0 0 16px; color:var(--ink2); font-size:14.5px; }
+  .tier ul { margin:0; padding:0 0 0 18px; font-size:14.5px; color:var(--ink2); display:grid; gap:6px; }
+
+  footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 90px; display:flex; flex-wrap:wrap; gap:16px 32px; font-size:14px; color:var(--muted); }
+  footer .mono { color:var(--ink2); }
+
+  /* ---------- boot: the page renders from its own log ---------- */
+  .boot [data-part] { clip-path:inset(0 0 100% 0); transform:translateY(12px); }
+  .boot [data-part].on { clip-path:inset(0 0 0 0); transform:none;
+    transition:clip-path .26s steps(7,end), transform .46s cubic-bezier(.25,1.7,.45,1); }
+  .boot [data-part].on.instant { transition:none; }
+  #scaf { position:absolute; left:0; top:0; width:0; height:0; z-index:3; pointer-events:none; }
+  .sc { position:absolute; border:1px solid var(--acc); transform-origin:0 0; transform:scaleX(0);
+    transition:transform .17s cubic-bezier(.2,0,0,1); }
+  .sc.grow { transform:scaleX(1); }
+  .sc.gone { opacity:0; transition:opacity .2s steps(2,end); }
+  .sc::before, .sc::after { content:""; position:absolute; width:7px; height:7px; border:solid var(--acc); }
+  .sc::before { left:-4px; top:-4px; border-width:2px 0 0 2px; }
+  .sc::after { right:-4px; bottom:-4px; border-width:0 2px 2px 0; }
+  .sc.in b { top:-1px; left:auto; right:-1px; }
+  .sc b { position:absolute; left:-1px; top:-20px; font:500 11px/1 var(--mono); color:#fff; background:var(--acc); padding:4px 6px; white-space:nowrap; }
+
+  .term { position:fixed; z-index:6; left:50%; bottom:28px; width:min(600px, calc(100vw - 24px)); margin-left:calc(min(600px, calc(100vw - 24px)) / -2);
+    background:var(--term); color:#d9d6cd; border-radius:12px; box-shadow:0 1px 0 #000, 0 24px 60px -20px rgba(18,18,17,.55);
+    font:13px/1.7 var(--mono); transform-origin:100% 100%; }
+  .term[hidden] { display:none; }
+  .term .bar { display:flex; align-items:center; gap:7px; padding:10px 12px; border-bottom:1px solid var(--termline); }
+  .term .bar i { width:10px; height:10px; border-radius:50%; background:#3a3a36; }
+  .term .bar span { margin-left:8px; color:#8d8a80; font-size:12px; }
+  .term .bar button { margin-left:auto; font:12px/1 var(--mono); color:#d9d6cd; background:#262623; border:1px solid #3a3a36; border-radius:6px; padding:6px 9px; cursor:pointer; }
+  .term .bar button:hover { background:#33332f; }
+  .term .bar kbd { font:inherit; color:#8d8a80; }
+  .term .out { padding:12px 16px 14px; min-height:228px; white-space:pre; overflow:hidden; }
+  .term .in { transition:opacity .12s linear; }
+  .term.shrink .in { opacity:0; }
+  .term.shrink { transition:transform .44s cubic-bezier(.7,0,.2,1), border-radius .44s; border-radius:40px; }
+  .p { color:var(--acc); } .ok { color:var(--ok); } .dim { color:#7d7a70; }
+  .caret { display:inline-block; width:8px; height:15px; background:#d9d6cd; vertical-align:-3px; }
+
+  .pill { position:fixed; z-index:6; right:16px; bottom:16px; display:flex; align-items:center; gap:10px; font:12.5px/1 var(--mono);
+    background:var(--term); color:#d9d6cd; border-radius:999px; padding:6px 6px 6px 14px; box-shadow:0 10px 30px -12px rgba(0,0,0,.5);
+    transform:scale(.6); opacity:0; pointer-events:none; transition:transform .3s cubic-bezier(.25,1.7,.45,1), opacity .1s; }
+  .pill.on { transform:none; opacity:1; pointer-events:auto; }
+  .pill .ok::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--ok); margin-right:8px; vertical-align:1px; }
+  .pill button { font:inherit; color:var(--ink); background:#f3f2ee; border:0; border-radius:999px; padding:8px 12px; cursor:pointer; }
+  .pill button:hover { background:#fff; }
+
+  @media (max-width:860px) {
+    .wrap { padding:0 18px; }
+    .nav ul, .nav .right .ghost { display:none; }
+    .hero, .split { grid-template-columns:1fr; }
+    .hero { padding-top:40px; }
+    .art { justify-self:center; max-width:340px; }
+    .grid3, .price { grid-template-columns:1fr; }
+    .grid3 article { border-left:0; border-top:1px solid var(--line); } .grid3 article:first-child { border-top:0; }
+    .term .out { min-height:200px; font-size:11.5px; padding:10px 12px; }
+    .term .bar span { display:none; }
+    .pill .ok span { display:none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pill, .sc, .term.shrink { transition:none; } }
+</style>
+</head>
+<body>
+<div id="scaf" aria-hidden="true"></div>
+<p class="demo-tag"><b>Terminal-rendered page</b> · reload to watch it build from its log, or press Replay.</p>
+
+<div class="wrap">
+  <header class="nav" data-part="nav" data-label="&lt;header.nav&gt;">
+    <a class="logo" href="#" aria-label="Halyard home">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 1 21 6.5v9L11 21 1 15.5v-9Z" fill="none" stroke="#121211" stroke-width="2"/><path d="M11 6v10M6 9l5 3 5-3" fill="none" stroke="#ff5b1f" stroke-width="2"/></svg>
+      halyard
+    </a>
+    <nav aria-label="Main"><ul><li><a href="#features">Product</a></li><li><a href="#config">Docs</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#">Changelog</a></li></ul></nav>
+    <div class="right"><a class="btn ghost" href="#">Sign in</a><a class="btn" href="#pricing">Start free</a></div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div data-part="hero" data-label="&lt;section.hero&gt;">
+        <span class="eyebrow mono"><i>new</i>v2.4 · database branching per preview</span>
+        <h1>Every pull request gets its own <em>production.</em></h1>
+        <p class="lede">Halyard spins up a full copy of your stack for each branch: app, workers, a seeded Postgres branch and real URLs. Reviewers click a link instead of pulling code.</p>
+        <div class="cta">
+          <span class="install"><span>$</span> npm i -g halyard <button type="button" id="copy">copy</button></span>
+          <a class="btn ghost" href="#config">Read the docs</a>
+        </div>
+      </div>
+      <div class="art" data-part="art" data-label="stack.svg">
+        <svg viewBox="0 0 360 370" role="img" aria-label="Three stacked environments: main in production, pull request 1183 ready, pull request 1184 building">
+          <defs>
+            <pattern id="iso" width="20" height="10" patternUnits="userSpaceOnUse"><path d="M0 5 10 0 20 5 10 10Z" fill="none" stroke="#d6d3ca" stroke-width=".6"/></pattern>
+          </defs>
+          <!-- main: bottom slab -->
+          <g transform="translate(150 280)">
+            <path d="M-110 0 0-55 110 0 0 55Z" fill="url(#iso)" stroke="#121211" stroke-width="1.4"/>
+            <path d="M-110 0 0 55 0 71-110 16Z" fill="#121211"/><path d="M0 55 110 0 110 16 0 71Z" fill="#3c3b37"/>
+            <g fill="#ff5b1f" stroke="#121211" stroke-width="1"><path d="M-40-8-20-18 0-8-20 2Z"/><path d="M10-28 30-38 50-28 30-18Z"/><path d="M20 10 40 0 60 10 40 20Z"/></g>
+          </g>
+          <!-- pr-1183 -->
+          <g transform="translate(150 172)">
+            <path d="M-110 0 0-55 110 0 0 55Z" fill="#fbfaf7" stroke="#121211" stroke-width="1.4"/>
+            <path d="M-110 0 0 55 0 67-110 12Z" fill="#3c3b37"/><path d="M0 55 110 0 110 12 0 67Z" fill="#77746c"/>
+            <g fill="#121211"><path d="M-40-8-20-18 0-8-20 2Z"/><path d="M10-28 30-38 50-28 30-18Z"/><path d="M20 10 40 0 60 10 40 20Z" fill="#2fb36b"/></g>
+          </g>
+          <!-- pr-1184: building, dashed -->
+          <g transform="translate(150 72)">
+            <path d="M-110 0 0-55 110 0 0 55Z" fill="none" stroke="#ff5b1f" stroke-width="1.4" stroke-dasharray="5 4"/>
+            <path d="M-110 0 0 55 0 67-110 12ZM0 55 110 0 110 12 0 67" fill="none" stroke="#ff5b1f" stroke-width="1.2" stroke-dasharray="5 4"/>
+            <path d="M-40-8-20-18 0-8-20 2Z" fill="#ff5b1f"/>
+          </g>
+          <g font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#3c3b37">
+            <path d="M262 72h24M262 172h24M262 280h24" stroke="#77746c"/>
+            <text x="292" y="68">pr-1184</text><text x="292" y="82" fill="#ff5b1f">building</text>
+            <text x="292" y="168">pr-1183</text><text x="292" y="182" fill="#2fb36b">ready</text>
+            <text x="292" y="276">main</text><text x="292" y="290" fill="#77746c">prod</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="logos" data-part="logos" data-label="&lt;div.logos&gt;">
+      <small>Previews for</small><b>Northbeam</b><b>tallyhq</b><b>Ferrous</b><b>Quillstack</b><b>MERIDIAN</b>
+    </div>
+
+    <section id="features" data-part="features" data-label="&lt;section.features&gt;">
+      <p class="kicker">01 / what you get</p>
+      <h2>A preview is the whole system, not a screenshot of the frontend.</h2>
+      <div class="grid3">
+        <article><code>branch.db</code><h3>Database per branch</h3><p>Copy-on-write Postgres branches seeded from a sanitised snapshot. Migrations run before the link goes out.</p></article>
+        <article><code>urls.auto</code><h3>Stable, shareable URLs</h3><p><span class="mono" style="font-size:13px">pr-1183.acme.halyard.dev</span> stays the same for the life of the PR, so comments and QA notes keep working.</p></article>
+        <article><code>sleep.idle</code><h3>Sleeps when nobody looks</h3><p>Environments scale to zero after 15 idle minutes and wake in under two seconds. You pay for review time, not calendar time.</p></article>
+      </div>
+    </section>
+
+    <section id="config" data-part="config" data-label="halyard.toml">
+      <div class="split">
+        <div>
+          <p class="kicker">02 / configure</p>
+          <h2>Twelve lines of config. No YAML pipelines.</h2>
+          <ul><li>Detects your framework and services from the repo</li><li>Secrets come from your existing vault</li><li>Posts the link on the pull request when it's ready</li></ul>
+        </div>
+<pre class="code"><span class="c"># halyard.toml</span>
+<span class="h">[app]</span>
+<span class="k">build</span>   = <span class="s">"pnpm build"</span>
+<span class="k">start</span>   = <span class="s">"pnpm start"</span>
+<span class="k">port</span>    = 3000
+
+<span class="h">[services.db]</span>
+<span class="k">engine</span>  = <span class="s">"postgres@16"</span>
+<span class="k">seed</span>    = <span class="s">"snapshots/staging-sanitised"</span>
+
+<span class="h">[preview]</span>
+<span class="k">sleep_after</span> = <span class="s">"15m"</span>
+<span class="k">comment_on_pr</span> = true</pre>
+      </div>
+    </section>
+
+    <section id="pricing" data-part="pricing" data-label="&lt;section.pricing&gt;">
+      <p class="kicker">03 / pricing</p>
+      <h2>Priced per active preview hour.</h2>
+      <div class="price">
+        <div class="tier"><h3>Hobby</h3><div class="amt">$0</div><p>For side projects.</p><ul><li>3 concurrent previews</li><li>Community support</li></ul></div>
+        <div class="tier hot"><h3>Team</h3><div class="amt">$0.04<small style="color:#9b988f"> / preview-hour</small></div><p>Most teams spend under $60 a month.</p><ul><li>Unlimited previews</li><li>Database branching</li><li>SSO</li></ul></div>
+        <div class="tier"><h3>Enterprise</h3><div class="amt">Talk</div><p>Self-hosted runners, VPC peering.</p><ul><li>Audit log</li><li>99.95% SLA</li></ul></div>
+      </div>
+    </section>
+  </main>
+
+  <footer data-part="footer" data-label="&lt;footer&gt;">
+    <span class="mono">halyard 2.4.1</span><span>Status: all systems normal</span><a href="#">Security</a><a href="#">Terms</a><span>© 2026 Halyard Labs</span>
+  </footer>
+</div>
+
+<div class="term" id="term" hidden aria-hidden="true">
+  <div class="in">
+    <div class="bar"><i></i><i></i><i></i><span>~/www — zsh</span><button type="button" id="skip" tabindex="-1">Skip build <kbd>Esc</kbd></button></div>
+    <div class="out" id="out"></div>
+  </div>
+</div>
+<div class="pill" id="pill"><span class="ok"><span>built 8 parts · </span><span id="ms">54ms</span></span><button type="button" id="replay">↻ Replay build</button></div>
+
+<script>
+(() => {
+  const html = document.documentElement, term = document.getElementById('term'), out = document.getElementById('out');
+  const pill = document.getElementById('pill'), scafLayer = document.getElementById('scaf');
+  const parts = Object.fromEntries([...document.querySelectorAll('[data-part]')].map(el => [el.dataset.part, el]));
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const CMD = 'halyard build --site ./www';
+  // [text, part it builds, ms]
+  const LOG = [
+    ['  halyard 2.4.1 · node 22.11 · 8 parts', null],
+    ['nav', 'nav', 6], ['hero', 'hero', 14], ['stack.svg', 'art', 9], ['logos (5)', 'logos', 3],
+    ['features (3)', 'features', 11], ['config example', 'config', 4], ['pricing', 'pricing', 5], ['footer', 'footer', 2],
+  ];
+  const verb = { nav:'compiled', hero:'compiled', art:'rendered', logos:'mounted', features:'hydrated', config:'linked', pricing:'mounted', footer:'emitted' };
+  let timers = [], running = false;
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const pad = (s, n) => s + ' '.repeat(Math.max(1, n - s.length));
+
+  function line(htmlText) { out.insertAdjacentHTML('beforeend', htmlText + '\n'); }
+  function logLine(name, part, ms) {
+    const cols = innerWidth < 560 ? 26 : 34;
+    line(`<span class="ok">✓</span> ${pad(verb[part] + ' ' + esc(name), cols)}<span class="dim">${String(ms).padStart(3)}ms</span>`);
+  }
+
+  function build(part, instant) {
+    const el = parts[part];
+    if (instant) { el.classList.add('on', 'instant'); return; }
+    // scaffold box: outline with a label, drawn left to right, then blinks off once the content has rendered
+    const r = el.getBoundingClientRect(), sc = document.createElement('div');
+    sc.className = 'sc';
+    sc.style.cssText = `left:${r.left + scrollX}px;top:${r.top + scrollY - 12}px;width:${r.width}px;height:${r.height}px`;
+    sc.innerHTML = `<b>${esc(el.dataset.label)} ${Math.round(r.width)}×${Math.round(r.height)}</b>`;
+    if (r.top + scrollY < 60) sc.classList.add('in');
+    scafLayer.append(sc);
+    requestAnimationFrame(() => requestAnimationFrame(() => sc.classList.add('grow')));
+    later(() => el.classList.add('on'), 150);
+    later(() => sc.classList.add('gone'), 520);
+    later(() => sc.remove(), 760);
+  }
+
+  function run() {
+    window.__bootRan = true;
+    running = true; timers.forEach(clearTimeout); timers = [];
+    scrollTo(0, 0);
+    html.classList.add('boot');
+    Object.values(parts).forEach(el => el.classList.remove('on', 'instant'));
+    scafLayer.textContent = ''; out.textContent = '';
+    pill.classList.remove('on');
+    term.hidden = false; term.classList.remove('shrink'); term.style.transform = '';
+    document.getElementById('skip').tabIndex = 0;
+    // type the command
+    out.innerHTML = '<span class="p">❯</span> <span id="cmd"></span><span class="caret"></span>\n';
+    const cmd = document.getElementById('cmd');
+    let t = 260;
+    for (let i = 1; i <= CMD.length; i++) { const s = CMD.slice(0, i); later(() => { cmd.textContent = s; }, t); t += 24 + (i * 7919 % 5) * 9; }
+    t += 240;
+    later(() => { out.querySelector('.caret').remove(); line(`<span class="dim">${LOG[0][0]}</span>`); }, t);
+    t += 260;
+    LOG.slice(1).forEach(([name, part, ms]) => {
+      later(() => { logLine(name, part, ms); build(part); }, t);
+      t += 150 + ms * 14;
+    });
+    later(() => line(`\n<span class="ok">ready</span> built 8 parts in 54ms <span class="dim">→ http://localhost:4173</span>`), t += 120);
+    later(dock, t + 700);
+  }
+
+  function dock() {
+    timers.forEach(clearTimeout); timers = [];
+    try { sessionStorage.setItem('halyard-booted', '1'); } catch (e) {}
+    pill.classList.add('on');
+    const a = term.getBoundingClientRect(), b = pill.getBoundingClientRect();
+    term.classList.add('shrink');
+    term.style.transform = `translate(${b.right - a.right}px, ${b.bottom - a.bottom}px) scale(${b.width / a.width}, ${b.height / a.height})`;
+    pill.classList.remove('on'); // show the pill when the terminal lands on it
+    setTimeout(() => { term.hidden = true; pill.classList.add('on'); running = false; document.getElementById('skip').tabIndex = -1; }, still ? 0 : 440);
+  }
+
+  function skip() {
+    if (!running) return;
+    timers.forEach(clearTimeout); timers = [];
+    scafLayer.textContent = '';
+    Object.keys(parts).forEach(p => build(p, true));
+    dock();
+  }
+
+  function showStill() {
+    // reduced motion: everything present; replay opens the log to read, without movement
+    html.classList.remove('boot');
+    out.innerHTML = `<span class="p">❯</span> ${CMD}\n<span class="dim">${LOG[0][0]}</span>\n`;
+    LOG.slice(1).forEach(([n, p, ms]) => logLine(n, p, ms));
+    line(`\n<span class="ok">ready</span> built 8 parts in 54ms <span class="dim">→ http://localhost:4173</span>`);
+    term.hidden = false; running = true; document.getElementById('skip').tabIndex = 0;
+    document.getElementById('skip').firstChild.textContent = 'Close ';
+  }
+
+  document.getElementById('skip').onclick = skip;
+  document.getElementById('replay').onclick = () => { if (still) showStill(); else run(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') skip(); });
+  document.getElementById('copy').onclick = e => { navigator.clipboard?.writeText('npm i -g halyard').catch(() => {}); e.target.textContent = 'copied'; setTimeout(() => e.target.textContent = 'copy', 1400); };
+
+  if (html.classList.contains('boot')) run(); else pill.classList.add('on');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Halyard · ops agent</title>
+<style>
+:root{
+  --bg:#f3f2ee; --paper:#fbfaf7; --white:#fff; --ink:#15171a; --ink2:#474c54; --ink3:#868b93; --line:#e3e1db; --line2:#d3d0c8; --hov:#ecebe6;
+  --acc:#ff5a1f; --acc2:#d94612; --accbg:#fff1ea;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Code","SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  --gut:52px; --pad:20px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100dvh;overflow:hidden}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:inherit;color:inherit;cursor:pointer}
+.mono{font-family:var(--mono)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;z-index:20;background:var(--ink);color:#fff;padding:8px 12px;border-radius:6px}
+.skip:focus{top:8px}
+
+.demo-tag{margin:0;padding:7px 16px;font:12px/1.4 var(--mono);color:#a9a9ad;background:var(--ink);text-align:center}
+.demo-tag b{color:#fff;font-weight:600}
+
+.top{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--paper)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:16px;margin:0;letter-spacing:-.01em}
+.mark{width:22px;height:22px;border-radius:6px;background:var(--ink);display:grid;place-items:center}
+.ws{font:12px/1 var(--mono);color:var(--ink3);border:1px solid var(--line);border-radius:999px;padding:5px 9px;background:var(--white)}
+.top .spacer{flex:1}
+.agent-state{font:12px/1 var(--mono);color:var(--ink2);display:flex;align-items:center;gap:7px}
+.agent-state i{width:7px;height:7px;border-radius:50%;background:#2a9d5c}
+.agent-state.busy i{background:var(--acc)}
+
+.stage{position:relative;min-height:0}
+/* the dot grid sits on the static stage, so scrolling and streaming never repaint it */
+.stage{background-image:radial-gradient(circle at 1px 1px,#d9d6ce 1px,transparent 1.2px);background-size:24px 24px}
+#log{height:100%;overflow-y:auto;overscroll-behavior:contain;contain:strict}
+.col{position:relative;isolation:isolate;max-width:808px;margin:0 auto;padding:28px var(--pad) 28px var(--gut)}
+svg.wires{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;overflow:visible}
+.wire{fill:none;stroke:var(--line2);stroke-width:1.5;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .9s cubic-bezier(.4,0,.2,1),stroke .2s}
+.wire.drawn{stroke-dashoffset:0}
+.wire.lit{stroke:var(--acc);stroke-width:2}
+.pulse-dot{r:3.5px;fill:var(--acc);opacity:0}
+.pulse-dot.lit{opacity:1;animation:travel 1.4s cubic-bezier(.5,0,.5,1) infinite}
+@keyframes travel{from{offset-distance:0%}to{offset-distance:100%}}
+
+.msg{margin:0 0 20px}
+.msg.user{display:flex;justify-content:flex-end}
+.msg.user .bubble{max-width:min(560px,88%);background:var(--ink);color:#f4f3ef;padding:10px 14px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.bot{position:relative}
+.msg.bot .av{position:absolute;left:calc(var(--gut) * -1 + 14px);top:3px;width:22px;height:22px;border-radius:6px;background:var(--ink);display:grid;place-items:center}
+.msg.bot p{margin:0 0 10px;max-width:68ch}
+.msg.bot p:last-child{margin-bottom:0}
+.msg.bot ul{margin:0 0 10px;padding-left:18px}
+.caret{display:inline-block;width:7px;height:15px;margin-left:2px;vertical-align:-2px;background:var(--acc);border-radius:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.pending{display:flex;align-items:center;gap:9px;font:12.5px/1 var(--mono);color:var(--ink3);padding:4px 0}
+.pending i{width:6px;height:6px;border-radius:50%;background:var(--acc);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(.5);opacity:.45}}
+.interrupted{display:flex;gap:8px;align-items:center;margin-top:8px;font:12px/1 var(--mono);color:var(--acc2)}
+.interrupted button{font:12px/1 var(--sans);border:1px solid var(--line2);background:var(--white);border-radius:6px;padding:5px 9px}
+
+/* folded process line */
+.proc{margin:-6px 0 14px;position:relative}
+.proc .pdot{position:absolute;left:calc(var(--gut) * -1 + 21px);top:13px;width:9px;height:9px;border-radius:50%;background:var(--paper);border:1.5px solid var(--ink2);transition:background .2s,border-color .2s,box-shadow .2s}
+.proc.stopped .pdot{border-radius:2px}
+.ptoggle{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:6px 10px;min-height:36px;transition:border-color .2s,background .2s}
+.ptoggle:hover{border-color:var(--line2)}
+.ptoggle .ok{font:600 12px/1 var(--mono);color:var(--ink)}
+.ptoggle .trail{flex:1;min-width:0;font:12px/1.3 var(--mono);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptoggle .chev{transition:transform .2s;color:var(--ink3)}
+.ptoggle[aria-expanded=true] .chev{transform:rotate(180deg)}
+.proc.lit .ptoggle{border-color:var(--acc);background:var(--accbg)}
+.proc.lit .pdot{background:var(--acc);border-color:var(--acc);box-shadow:0 0 0 4px rgba(255,90,31,.18)}
+.psteps{list-style:none;margin:6px 0 0;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--white);font-size:13.5px}
+.psteps li{display:flex;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.psteps li:last-child{border:0}
+.psteps .n{font:12px/1.7 var(--mono);color:var(--ink3);width:18px}
+.psteps .t{flex:1}
+.psteps .d{font:12px/1.7 var(--mono);color:var(--ink3);font-variant-numeric:tabular-nums}
+.tag{font:10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--acc2);border:1px solid #ffc7b0;border-radius:4px;padding:3px 5px;margin-left:6px;vertical-align:1px}
+
+/* result card */
+.card{margin-top:12px;background:var(--white);border:1px solid var(--line2);border-radius:12px;padding:14px 16px 14px;max-width:560px;box-shadow:0 1px 0 rgba(0,0,0,.03),0 10px 24px -18px rgba(0,0,0,.3);transition:border-color .2s,box-shadow .2s;outline:none}
+.card:hover,.card:focus-visible,.card.lit{border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,90,31,.14),0 10px 24px -18px rgba(0,0,0,.3)}
+.card .k{font:11px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);display:flex;justify-content:space-between}
+.card h4{margin:8px 0 10px;font-size:16px;letter-spacing:-.01em}
+.kv{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 16px;font-size:13.5px}
+.kv dt{color:var(--ink3)}
+.kv dd{margin:0;font-family:var(--mono);font-size:12.5px;line-height:1.75;font-variant-numeric:tabular-nums}
+.card .act{display:flex;gap:8px;margin-top:14px}
+.btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:7px 12px;font-size:13px;min-height:34px}
+.btn.alt{background:var(--white);color:var(--ink);border-color:var(--line2)}
+.btn.alt:hover{border-color:var(--ink3)}
+
+#jump{position:absolute;left:50%;bottom:14px;transform:translate(-50%,0);border:1px solid var(--line2);background:var(--white);border-radius:999px;padding:7px 14px;font-size:13px;box-shadow:0 6px 18px -8px rgba(0,0,0,.3);display:flex;gap:6px;align-items:center;z-index:5;transition:opacity .2s,transform .2s}
+#jump[hidden]{display:flex;opacity:0;pointer-events:none;transform:translate(-50%,8px)}
+
+/* dock: rail + composer */
+.dock{padding:0 var(--pad) 14px var(--gut);padding-bottom:max(14px,env(safe-area-inset-bottom));background:linear-gradient(to bottom,rgba(243,242,238,0),var(--bg) 18px)}
+.dock-in{max-width:736px;margin:0 auto}
+.railwrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.2,.8,.2,1)}
+.railwrap.open{grid-template-rows:1fr}
+.railwrap>div{overflow:hidden;min-height:0}
+.rail{margin:2px 0 10px;background:var(--paper);border:1px solid var(--line2);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.03),0 12px 28px -20px rgba(0,0,0,.35)}
+.rhead{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.rhead .lbl{font:600 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.09em;color:var(--acc2)}
+.rhead .task{flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rhead .meta{contain:strict;height:14px;width:58px;text-align:right;font:12px/14px var(--mono);color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rhead .mini{border:1px solid var(--line);background:var(--white);border-radius:6px;font:12px/1 var(--mono);padding:5px 8px;color:var(--ink2);display:none}
+.segs{display:flex;gap:3px;padding:8px 12px 2px}
+.seg{flex:1;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.seg i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(0);will-change:transform;transition:transform .1s linear}
+.seg.run i{background:var(--acc)}
+.rstate{font:12px/1 var(--mono);color:var(--ink3);padding:6px 12px 4px}
+.steps{list-style:none;margin:0;padding:2px 4px 6px}
+.step{border-radius:8px;position:relative}
+.step.cur{background:var(--white);box-shadow:0 0 0 1px var(--line)}
+.srow{display:grid;grid-template-columns:18px minmax(0,1fr) 236px auto;align-items:center;gap:10px;min-height:38px;padding:0 6px 0 10px}
+.glyph{width:18px;height:18px;display:block}
+.glyph .trk{fill:none;stroke:var(--line2);stroke-width:1.5}
+.glyph .arc,.glyph .chk,.glyph .bars,.glyph .fill,.glyph .sq{display:none}
+.step[data-state=running] .arc{display:block;fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round}
+/* spin an HTML box around the svg: the compositor can rotate it, it cannot rotate svg */
+.gw{display:block;width:18px;height:18px}
+.step[data-state=running] .gw{animation:spin .9s linear infinite;will-change:transform}
+@keyframes spin{to{transform:rotate(360deg)}}
+.step[data-state=done] .fill{display:block;fill:var(--ink)}
+.step[data-state=done] .chk{display:block;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .35s .05s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.step[data-state=paused] .bars,.step[data-state=held] .bars{display:block;fill:var(--acc2)}
+.step[data-state=paused] .trk,.step[data-state=held] .trk{stroke:var(--acc2);stroke-dasharray:3 2.2}
+.step[data-state=stopped] .sq,.step[data-state=skipped] .sq{display:block;fill:var(--ink3)}
+.stext{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step[data-state=queued] .stext,.step[data-state=skipped] .stext{color:var(--ink3)}
+.step[data-state=done] .stext{color:var(--ink2)}
+.stext input{font:inherit;width:100%;border:1px solid var(--acc);border-radius:5px;padding:3px 6px;background:var(--white);outline:none}
+/* fixed boxes: a status tick relayouts only this box, not the page */
+.sstat{font:12px/16px var(--mono);color:var(--ink3);white-space:nowrap;font-variant-numeric:tabular-nums;contain:strict;height:16px;text-align:right;overflow:hidden;text-overflow:ellipsis}
+.step[data-state=running] .sstat{color:var(--acc2)}
+.step[data-state=paused] .sstat,.step[data-state=held] .sstat{color:var(--acc2)}
+.sact{display:flex;gap:2px}
+.sact button{width:30px;height:30px;border:0;background:transparent;border-radius:6px;color:var(--ink3);display:grid;place-items:center;padding:0}
+.sact button:hover:not(:disabled){background:var(--hov);color:var(--ink)}
+.sact button:disabled{opacity:.3;cursor:default}
+.sact button[aria-pressed=true]{color:var(--acc2);background:var(--accbg)}
+.sact .exp svg{transition:transform .2s}
+.sact .exp[aria-expanded=true] svg{transform:rotate(180deg)}
+.pbar{position:absolute;left:10px;right:10px;bottom:0;height:2px;will-change:transform;transition:transform .1s linear,opacity .2s;background:var(--acc);transform-origin:left;transform:scaleX(0);opacity:0;border-radius:2px}
+.step[data-state=running] .pbar,.step[data-state=paused] .pbar{opacity:1}
+.step[data-state=paused] .pbar{background:var(--acc2);opacity:.5}
+.sdet{margin:0 10px 8px 38px;padding:8px 10px;background:#f6f5f1;border-radius:6px;font:12px/1.7 var(--mono);color:var(--ink2);white-space:pre-wrap;max-height:132px;overflow:auto}
+.sdet:empty::before{content:"No output yet";color:var(--ink3)}
+.sdet .l{display:block}
+.sdet .l::before{content:"› ";color:var(--ink3)}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.chips button{border:1px solid var(--line2);background:var(--white);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink2)}
+.chips button:hover{border-color:var(--ink);color:var(--ink)}
+form.composer{display:flex;align-items:flex-end;gap:8px;background:var(--white);border:1px solid var(--line2);border-radius:14px;padding:8px 8px 8px 14px;box-shadow:0 10px 30px -22px rgba(0,0,0,.45)}
+form.composer:focus-within{border-color:var(--ink3)}
+textarea,textarea:focus-visible{flex:1;border:0;outline:none;resize:none;font:15px/1.5 var(--sans);background:transparent;color:var(--ink);padding:8px 0;max-height:180px;min-height:40px}
+.send{width:44px;height:44px;border-radius:10px;border:0;background:var(--ink);color:#fff;display:grid;place-items:center;flex:none;transition:background .15s}
+.send.stop{background:var(--acc)}
+.send .i-stop{display:none}.send.stop .i-stop{display:block}.send.stop .i-send{display:none}
+.fine{font:11.5px/1.4 var(--mono);color:var(--ink3);margin:8px 2px 0;display:flex;justify-content:space-between;gap:12px}
+kbd{font:inherit;border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--white)}
+
+.ghost{position:fixed;z-index:30;border:1px solid var(--acc);background:var(--paper);border-radius:12px;pointer-events:none}
+
+@media (max-width:640px){
+  :root{--gut:30px;--pad:14px}
+  .top{padding:10px 14px}.ws,.agent-state span{display:none}
+  .msg.bot .av{width:18px;height:18px;left:-27px}
+  .proc .pdot{left:-21px}
+  .srow{grid-template-columns:18px minmax(0,1fr) auto;row-gap:0;padding:4px 4px 4px 10px}
+  .sstat{grid-column:2;grid-row:2;text-align:left;margin-bottom:4px}
+  .sact{grid-column:3;grid-row:1 / span 2}
+  .rhead .mini{display:block}
+  .rail.compact .step:not(.cur){display:none}
+  .fine .k{display:none}
+  .sdet{margin-left:10px}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:calc(var(--pad) * -1);padding-right:var(--pad)}
+  .chips button{flex:none}
+  .dock{padding-left:var(--pad)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .wire{stroke-dashoffset:0}
+  .step[data-state=done] .chk{stroke-dashoffset:0}
+  .caret{display:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#q">Skip to message box</a>
+<p class="demo-tag"><b>Halyard</b> · Ask for a task, then pause, expand or edit a step in the plan above the box while it runs. Hover a result to see the work behind it.</p>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 10 L6 2 L10 10 M3.6 7 H8.4" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></span><h1>Halyard</h1></div>
+  <span class="ws">northwind / platform</span>
+  <span class="spacer"></span>
+  <span class="agent-state" id="astate"><i></i><span id="astate-t">Idle</span></span>
+</header>
+
+<main class="stage" aria-label="Conversation">
+  <div id="log" tabindex="-1">
+    <div class="col" id="col"><svg class="wires" id="wires" aria-hidden="true"></svg></div>
+  </div>
+  <button id="jump" type="button" hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Jump to latest</button>
+</main>
+
+<div class="dock">
+  <div class="dock-in">
+    <div class="railwrap" id="railwrap"><div>
+      <section class="rail" id="rail" aria-label="Current plan">
+        <div class="rhead"><span class="lbl">Plan</span><span class="task" id="rtask"></span><span class="meta" id="rcount" style="width:44px"></span><span class="meta" id="rclock">00:00.0</span><button class="mini" id="rmode" type="button" aria-pressed="false">All</button></div>
+        <div class="segs" id="segs" aria-hidden="true"></div>
+        <div class="rstate" id="rstate"></div>
+        <ol class="steps" id="steps"></ol>
+      </section>
+    </div></div>
+    <div class="chips" id="chips" aria-label="Suggested tasks"></div>
+    <form class="composer" id="form" aria-label="Message Halyard">
+      <label class="sr" for="q">Message Halyard</label>
+      <textarea id="q" rows="1" placeholder="Give Halyard a task…" autocomplete="off"></textarea>
+      <button class="send" id="send" type="submit" aria-label="Send"><svg class="i-send" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-stop" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
+    </form>
+    <p class="fine"><span>Halyard acts in your workspace. Every run is logged and can be rolled back.</span><span class="k"><kbd>Enter</kbd> send · <kbd>Esc</kbd> stop</span></p>
+  </div>
+</div>
+<div id="live" class="sr" aria-live="polite"></div>
+
+<script>
+(()=>{
+const $=(s,r=document)=>r.querySelector(s);
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const log=$('#log'),col=$('#col'),wires=$('#wires'),jump=$('#jump'),form=$('#form'),q=$('#q'),send=$('#send'),live=$('#live');
+const rclock=$('#rclock'),rail=$('#rail'),railwrap=$('#railwrap'),stepsEl=$('#steps'),segsEl=$('#segs');
+const NS='http://www.w3.org/2000/svg';
+function h(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+const fmtN=n=>Math.round(n).toLocaleString('en-GB');
+const sec=ms=>ms<60000?(ms/1000).toFixed(1)+'s':Math.floor(ms/60000)+'m '+Math.round(ms%60000/1000)+'s';
+const clock=ms=>{const s=ms/1000;return String(Math.floor(s/60)).padStart(2,'0')+':'+(s%60).toFixed(1).padStart(4,'0')};
+const ri=(p,n)=>Math.min(n,Math.floor(p*(n+1)));
+
+/* ---------- plans ---------- */
+const CITIES=['lisbon','porto','berlin','barcelona','amsterdam','copenhagen'];
+function offsite(text){
+  const c=(CITIES.find(x=>text.toLowerCase().includes(x))||'lisbon');const C=c[0].toUpperCase()+c.slice(1);
+  const v={lisbon:'Casa do Rio Workspace, Alfama',porto:'Armazém 7 Studios, Ribeira',berlin:'Kesselhaus Loft, Kreuzberg',barcelona:'Taller Poblenou',amsterdam:'De Werf, Houthavens',copenhagen:'Pakhus 12, Nordhavn'}[c];
+  return {key:'offsite',shorts:['calendars','venues','quotes','budget','holds','itinerary'],title:`Team offsite in ${C}, Feb 11–13`,
+    intro:[`Here's the plan for the ${C} offsite. I'll start now; pause, hold or edit any step while it runs.`],
+    steps:[
+      {t:'Check calendars for the 9 people on Platform',d:1900,s:p=>`Reading calendars · ${ri(p,9)} / 9`,log:['9 calendars, Feb 9–20','Conflict: Ines, Feb 10 (dentist), outside window','All 9 free Feb 11–13']},
+      {t:`Shortlist venues in ${C} for 9 people`,d:2400,s:p=>`Scored ${ri(p,23)} of 23 venues`,log:['Filter: ≥9 rooms, workshop space, <25 min from airport','23 candidates → 3 shortlisted',`Top: ${v}`]},
+      {t:'Request quotes from the top three',d:3200,s:p=>p<.5?'Waiting on venue replies · 1 / 3':p<.8?'Waiting on venue replies · 2 / 3':'3 of 3 quotes in',log:['Sent 3 requests from ops@northwind.dev','Reply 1/3 in 0:41','Reply 2/3 in 1:12','Reply 3/3 in 1:58']},
+      {t:'Compare quotes against the €9,000 budget',d:1600,s:p=>`Comparing ${['quote A','quote B','quote C'][Math.min(2,Math.floor(p*3))]}`,log:['A €8,140 · B €9,620 · C €8,890','B over budget, dropped','A wins on rooms + workshop']},
+      {t:'Hold 9 rooms and the workshop room',d:2100,s:p=>`Holding rooms · ${ri(p,9)} / 9`,log:['Hold ref CR-55021, free cancel until Jan 9','Workshop room: 14 seats, screen, whiteboards']},
+      {t:'Draft the itinerary and share it with the team',d:1800,s:p=>`Writing day ${Math.min(3,1+Math.floor(p*3))} of 3`,log:['Day 1 travel + dinner','Day 2 roadmap workshop','Day 3 retro + free afternoon','Posted to #platform-team']}],
+    summary:[`Done. ${v} fits all nine people and comes in under budget. Rooms are held, not booked, so nothing is charged until you confirm.`],
+    card:{k:'Venue hold',title:v,kv:[['Dates','Feb 11–13 · 3 nights'],['Rooms','9 held until Jan 9'],['Workshop','14 seats, screen'],['Total','€8,140 of €9,000'],['Shared','#platform-team']],act:['Confirm booking','Release holds'],follow:'Release the venue holds'}};
+}
+function migrate(){return {key:'migrate',shorts:['snapshot','diff','dry-run','copy','verify','switch reads'],title:'Move billing tables to pg-east-2',
+  intro:['Plan below. Reads keep hitting pg-main until the checksums match, so there is no downtime. You can hold before the traffic switch if you want to check first.'],
+  steps:[
+    {t:'Snapshot the billing schema on pg-main',d:2600,s:p=>`${fmtN(p*1104)} / 1,104 MB written`,log:['pg_dump --schema=billing --format=custom','14 tables, 38 indexes','saved billing-2026-12-18T10-42Z.dump']},
+    {t:'Diff schemas against pg-east-2',d:1700,s:p=>`Comparing tables · ${ri(p,14)} / 14`,log:['2 missing indexes on target, created','invoice_lines.amount numeric(12,2) ✓']},
+    {t:'Dry-run the copy on staging',d:2600,s:p=>`Replaying writes · ${ri(p,120)} / 120`,log:['120 recorded writes replayed','0 conflicts, 0 lock waits > 50 ms']},
+    {t:'Copy rows in batches of 50,000',d:5200,s:p=>`Copying rows · ${(p*2.301).toFixed(2)}M / 2.30M`,log:['batch 1/47 ok','batch 12/47 ok','batch 24/47 ok','batch 36/47 ok','batch 47/47 ok · 2,301,448 rows','WAL replication lag 0.4 s']},
+    {t:'Verify checksums table by table',d:2300,s:p=>`Checksums · ${ri(p,14)} / 14 match`,log:['md5 over primary-key order','14 / 14 match']},
+    {t:'Shift read traffic to pg-east-2',d:2200,s:p=>`Reads on new cluster · ${Math.round(p*100)}%`,log:['10% → 50% → 100% over 3 steps','p95 read latency 11 ms → 9 ms']}],
+  summary:['Billing now reads from pg-east-2. Writes are mirrored to pg-main for 7 days so you can roll back without losing data.'],
+  card:{k:'Migration',title:'Billing tables live on pg-east-2',kv:[['Tables','14'],['Rows copied','2,301,448'],['Checksums','14 / 14 match'],['Downtime','0 s'],['Rollback','snapshot kept 7 days']],act:['Open run log','Roll back'],follow:'Roll back the billing migration'}};}
+function rotate(){return {key:'rotate',shorts:['scan','mint','roll out','watch','revoke'],title:'Rotate staging API keys',
+  intro:['Rotating every staging key older than 90 days. Services pick up new keys before the old ones are revoked, so nothing should break.'],
+  steps:[
+    {t:'List staging keys older than 90 days',d:1500,s:p=>`Scanning vault · ${ri(p,41)} / 41 secrets`,log:['41 secrets scanned','7 keys older than 90 days']},
+    {t:'Mint replacement keys',d:1700,s:p=>`Minting · ${ri(p,7)} / 7`,log:['7 keys minted, scoped as before']},
+    {t:'Roll new keys out to 12 services',d:4200,s:p=>`Deploying · ${ri(p,12)} / 12 healthy`,log:['api-gateway ok','billing-worker ok','search ok','… 9 more ok']},
+    {t:'Watch error rates for two minutes',d:2600,s:p=>`5xx ${(0.02+0.01*Math.sin(p*9)).toFixed(3)}% · baseline 0.040%`,log:['no change in 5xx or auth failures']},
+    {t:'Revoke the old keys',d:1400,s:p=>`Revoking · ${ri(p,7)} / 7`,log:['7 keys revoked','audit entry ops-2219']}],
+  summary:['All seven keys are rotated and the old ones are revoked. Error rates stayed at baseline.'],
+  card:{k:'Security',title:'7 staging keys rotated',kv:[['Services','12 / 12 updated'],['5xx rate','0.03% · baseline 0.04%'],['Revoked','7 old keys'],['Next due','Mar 18, 2027']],act:['View audit entry','Schedule next'],follow:'Schedule the next key rotation for March'}};}
+function report(){return {key:'report',shorts:['pull','group','timelines','draft','check'],title:'Q4 incident report',
+  intro:['Pulling Q4 incidents from the tracker and drafting the report. Every figure gets checked against the tracker before I hand it over.'],
+  steps:[
+    {t:'Pull Q4 incidents from the tracker',d:1600,s:p=>`Fetched ${ri(p,18)} / 18 incidents`,log:['18 incidents, 3 Sev-1']},
+    {t:'Group incidents by root cause',d:2100,s:p=>`Clustering · ${Math.max(1,ri(p,5))} groups`,log:['config drift 7 · deploys 5 · capacity 3 · vendor 2 · other 1']},
+    {t:'Compute time to detect and resolve',d:1900,s:p=>`Timelines · ${ri(p,18)} / 18`,log:['median detect 6 min','median resolve 47 min']},
+    {t:'Draft the report',d:3300,s:p=>`Writing section ${Math.min(4,1+Math.floor(p*4))} of 4`,log:['Summary','Root causes','Timelines','Actions for Q1']},
+    {t:'Check every figure against the tracker',d:1500,s:p=>`Verified ${ri(p,23)} / 23 figures`,log:['23 / 23 figures match']}],
+  summary:['The draft is ready. Config drift caused 7 of 18 incidents, so the actions section leads with drift detection.'],
+  card:{k:'Document',title:'Q4 incident report (draft)',kv:[['Incidents','18 · 3 Sev-1'],['Detect','median 6 min'],['Resolve','median 47 min'],['Top cause','config drift (7)'],['Saved to','Ops / Reports']],act:['Open draft','Share with leads'],follow:'Share the Q4 report with the team leads'}};}
+function generic(text){const short=text.length>48?text.slice(0,46)+'…':text;return {key:'generic',shorts:['read','search','draft','policy check'],title:short,
+  intro:[`I'll treat "${short}" as a task. Here's how I'll approach it.`],
+  steps:[
+    {t:'Read the request and linked context',d:1200,s:p=>'Reading',log:['no links attached']},
+    {t:'Search Northwind docs and tickets',d:2500,s:p=>`Searched ${ri(p,312)} / 312 docs`,log:['6 docs and 2 tickets look relevant']},
+    {t:'Draft a proposal',d:2700,s:p=>`Drafting · ${Math.round(p*100)}%`,log:['outline','first pass','tightened']},
+    {t:'Check it against team policies',d:1600,s:p=>`Checked ${ri(p,9)} / 9 policies`,log:['9 / 9 pass']}],
+  summary:['I drafted a proposal but did not act on it, because the request did not name a system to change. Review it and tell me what to run.'],
+  card:{k:'Proposal',title:'Proposal drafted, waiting for you',kv:[['Request',short],['Sources','6 docs · 2 tickets'],['Policies','9 / 9 pass'],['Status','not executed']],act:['Open proposal','Run it'],follow:'Run the proposal'}};}
+function pick(text){const t=text.toLowerCase();
+  if(/offsite|venue|book|trip|retreat/.test(t)||CITIES.some(c=>t.includes(c)))return offsite(text);
+  if(/migrat|database|table|postgres|\bpg\b|cluster/.test(t))return migrate();
+  if(/key|rotat|secret|credential/.test(t))return rotate();
+  if(/report|incident|summary|q4/.test(t))return report();
+  return generic(text);}
+
+/* ---------- scroll anchoring ---------- */
+let stick=true;
+const gap=()=>log.scrollHeight-log.scrollTop-log.clientHeight;
+// our own scrolls never count as the reader leaving the bottom
+let progTop=-1;
+log.addEventListener('scroll',()=>{if(Math.abs(log.scrollTop-progTop)<2)return;stick=gap()<80;jump.hidden=stick},{passive:true});
+function relTop(el){return el.getBoundingClientRect().top-col.getBoundingClientRect().top}
+// follow the bottom, but never push the start of the current reply above the fold
+let anchorEl=null;
+function follow(){
+  if(!stick){jump.hidden=gap()<80;return}
+  let t=log.scrollHeight-log.clientHeight;
+  if(anchorEl){const top=relTop(anchorEl)+col.offsetTop-16;if(top<t)t=top}
+  if(t>log.scrollTop){log.scrollTop=t;progTop=log.scrollTop}jump.hidden=gap()<80;
+}
+jump.onclick=()=>{anchorEl=null;log.scrollTo({top:log.scrollHeight,behavior:RM.matches?'auto':'smooth'});stick=true};
+
+/* ---------- streaming ---------- */
+let busy=null;
+function setBusy(b){busy=b;send.classList.toggle('stop',!!b);send.setAttribute('aria-label',b?'Stop':'Send');
+  $('#astate').classList.toggle('busy',!!b||!!run);$('#astate-t').textContent=run?'Working':b?'Writing':'Idle'}
+function botMsg(){const a=h('article','msg bot');a.append(h('h3','sr','Halyard said'));const av=h('span','av');av.setAttribute('aria-hidden','true');
+  av.innerHTML='<svg width="10" height="10" viewBox="0 0 12 12"><path d="M2 10 L6 2 L10 10 M3.6 7 H8.4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+  const b=h('div','body');a.append(av,b);col.append(a);return {a,b}}
+function userMsg(text){const a=h('article','msg user');a.append(h('h3','sr','You said'),h('div','bubble',text));col.append(a);return a}
+function stream(target,paras,label,done){
+  const segs=paras.map(t=>{const p=h('p');p.hidden=true;const n=document.createTextNode('');p.append(n);target.append(p);return {p,n,t}});
+  const pend=h('div','pending');pend.append(h('i'),document.createTextNode(label));target.prepend(pend);
+  const caret=h('span','caret');let i=0,pos=0,acc=0,last=0,raf=0,dead=false,timer;
+  const ctl={stop(){if(dead)return;dead=true;cancelAnimationFrame(raf);clearTimeout(timer);pend.remove();caret.remove();segs.forEach(s=>{if(!s.n.data)s.p.remove()});done(true)}};
+  function finish(){dead=true;caret.remove();pend.remove();done(false)}
+  timer=setTimeout(()=>{pend.remove();
+    if(RM.matches){segs.forEach(s=>{s.p.hidden=false;s.n.data=s.t});follow();finish();return}
+    last=performance.now();raf=requestAnimationFrame(frame)},RM.matches?150:520);
+  function frame(now){acc+=(now-last)*0.11;last=now;let n=acc|0;acc-=n;
+    while(n>0&&i<segs.length){const s=segs[i];if(s.p.hidden){s.p.hidden=false;s.p.append(caret)}
+      const take=Math.min(n,s.t.length-pos);s.n.data+=s.t.substr(pos,take);pos+=take;n-=take;if(pos>=s.t.length){i++;pos=0}}
+    follow();if(i>=segs.length)return finish();raf=requestAnimationFrame(frame)}
+  return ctl;
+}
+function announce(t){live.textContent='';setTimeout(()=>live.textContent=t,60)}
+
+/* ---------- rail ---------- */
+let run=null,compact=innerWidth<=640;
+const GLYPH='<span class="gw"><svg class="glyph" viewBox="0 0 18 18" aria-hidden="true"><circle class="trk" cx="9" cy="9" r="7.25"/><path class="arc" d="M9 1.75 A7.25 7.25 0 0 1 16.25 9"/><circle class="fill" cx="9" cy="9" r="8"/><path class="chk" pathLength="1" d="M5.4 9.3 7.9 11.7 12.6 6.6"/><g class="bars"><rect x="6.2" y="5.6" width="1.9" height="6.8" rx=".6"/><rect x="9.9" y="5.6" width="1.9" height="6.8" rx=".6"/></g><rect class="sq" x="5.5" y="5.5" width="7" height="7" rx="1.5"/></svg></span>';
+const IC={pause:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3.5" y="3" width="2.2" height="8" rx=".6" fill="currentColor"/><rect x="8.3" y="3" width="2.2" height="8" rx=".6" fill="currentColor"/></svg>',
+  play:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4.5 3v8l6.5-4z" fill="currentColor"/></svg>',
+  edit:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 11.5 3 9l6-6 2 2-6 6zM8 4l2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+  exp:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 5.5 7 9l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'};
+function buildRail(plan){
+  stepsEl.textContent='';segsEl.textContent='';$('#rtask').textContent=plan.title;
+  rail.classList.toggle('compact',compact);$('#rmode').textContent=compact?'All':'Current';$('#rmode').setAttribute('aria-pressed',String(!compact));
+  plan.steps.forEach((s,i)=>{
+    Object.assign(s,{state:'queued',el:0,logged:0,hold:false,edited:false,took:0});
+    const li=h('li','step');li.dataset.state='queued';
+    const row=h('div','srow');row.innerHTML=GLYPH;
+    const tx=h('span','stext',s.t);const st=h('span','sstat','Queued');st.setAttribute('aria-live','off');
+    const act=h('span','sact');
+    const bx=h('button','exp');bx.type='button';bx.innerHTML=IC.exp;bx.setAttribute('aria-expanded','false');bx.setAttribute('aria-label','Show output of step '+(i+1));bx.title='Show output';
+    const bp=h('button','pz');bp.type='button';bp.innerHTML=IC.pause;
+    const be=h('button','ed');be.type='button';be.innerHTML=IC.edit;be.setAttribute('aria-label','Edit step '+(i+1));be.title='Edit step';
+    act.append(bx,bp,be);row.append(tx,st,act);
+    const det=h('div','sdet');det.hidden=true;det.id='det'+i;bx.setAttribute('aria-controls',det.id);
+    const bar=h('i','pbar');li.append(row,det,bar);stepsEl.append(li);
+    const seg=h('span','seg');seg.append(h('i'));segsEl.append(seg);
+    s.ui={li,tx,st,bp,be,bx,det,bar,seg,segi:seg.firstChild};
+    bx.onclick=()=>{const o=det.hidden;det.hidden=!o;bx.setAttribute('aria-expanded',String(o));bx.title=o?'Hide output':'Show output'};
+    bp.onclick=()=>togglePause(s);
+    be.onclick=()=>editStep(s,i);
+    paint(s,i);
+  });
+  $('#rcount').textContent='0 / '+plan.steps.length;
+}
+$('#rmode').onclick=()=>{compact=!compact;rail.classList.toggle('compact',compact);$('#rmode').textContent=compact?'All':'Current';$('#rmode').setAttribute('aria-pressed',String(!compact))};
+function paint(s,i){
+  const u=s.ui,st=s.state;u.li.dataset.state=st;
+  const n=i+1;
+  if(st==='queued'){u.bp.innerHTML=s.hold?IC.play:IC.pause;u.bp.setAttribute('aria-pressed',String(s.hold));u.bp.title=s.hold?'Release hold':'Hold before this step';u.bp.setAttribute('aria-label',(s.hold?'Release hold on step ':'Hold before step ')+n);u.st.textContent=s.hold?'Will hold here':'Queued'}
+  else if(st==='held'){u.bp.innerHTML=IC.play;u.bp.setAttribute('aria-pressed','true');u.bp.title='Start this step';u.bp.setAttribute('aria-label','Start step '+n);u.st.textContent='Held by you'}
+  else if(st==='running'){u.bp.innerHTML=IC.pause;u.bp.setAttribute('aria-pressed','false');u.bp.title='Pause step';u.bp.setAttribute('aria-label','Pause step '+n)}
+  else if(st==='paused'){u.bp.innerHTML=IC.play;u.bp.setAttribute('aria-pressed','true');u.bp.title='Resume step';u.bp.setAttribute('aria-label','Resume step '+n);u.st.textContent='Paused by you'}
+  else if(st==='done'){u.st.textContent='Done · '+sec(s.took);u.segi.style.transform='scaleX(1)';u.seg.classList.remove('run')}
+  else if(st==='stopped'){u.st.textContent='Stopped'}
+  else if(st==='skipped'){u.st.textContent='Not run'}
+  const fin=st==='done'||st==='stopped'||st==='skipped';
+  u.bp.disabled=fin;u.be.disabled=fin;if(fin){u.be.title='Already finished'}
+  stepsEl.querySelectorAll('.cur').forEach(e=>e.classList.remove('cur'));
+  if(run&&run.plan.steps[run.i])run.plan.steps[run.i].ui.li.classList.add('cur');
+}
+function headState(){if(!run)return;const n=run.plan.steps.length,s=run.plan.steps[run.i];
+  const done=run.plan.steps.filter(x=>x.state==='done').length;$('#rcount').textContent=done+' / '+n;
+  $('#rstate').textContent=!s?'Finishing':s.state==='paused'?`Paused at step ${run.i+1} of ${n}. Resume it to continue.`:s.state==='held'?`Holding before step ${run.i+1} of ${n}. Start it when ready.`:`Running step ${run.i+1} of ${n}`}
+function togglePause(s){const i=run.plan.steps.indexOf(s);
+  if(s.state==='running')s.state='paused';else if(s.state==='paused')s.state='running';
+  else if(s.state==='queued')s.hold=!s.hold;else if(s.state==='held'){s.hold=false;s.state='queued'}
+  paint(s,i);headState();wake();}
+function editStep(s,i){if(s.ui.tx.querySelector('input'))return;
+  const inp=h('input');inp.value=s.t;inp.setAttribute('aria-label','Step '+(i+1)+' text');s.ui.tx.textContent='';s.ui.tx.append(inp);inp.focus();inp.select();
+  let closed=false;const close=save=>{if(closed)return;closed=true;const v=inp.value.trim();
+    if(save&&v&&v!==s.t){s.t=v;s.edited=true;if(s.state==='running'||s.state==='paused'){s.el=0;s.logged=0;s.ui.det.textContent='';addLog(s,'↻ restarted after edit')}}
+    s.ui.tx.textContent=s.t;if(s.edited)s.ui.tx.append(h('span','tag','edited'));s.ui.be.focus();wake()};
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();close(true)}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false)}};
+  inp.onblur=()=>close(true);}
+function addLog(s,t){const l=h('span','l',t);s.ui.det.append(l);s.ui.det.scrollTop=1e6}
+
+function startRun(plan){
+  run={plan,i:0,act:0,last:performance.now(),raf:0,sleeping:false};
+  buildRail(plan);railwrap.classList.add('open');headState();setBusy({stop:()=>finishRun(true)});
+  run.raf=requestAnimationFrame(tick);
+}
+function wake(){if(run&&run.sleeping){run.sleeping=false;run.last=performance.now();run.raf=requestAnimationFrame(tick)}}
+function tick(now){
+  if(!run)return;const dt=Math.min(100,now-run.last);run.last=now;
+  const steps=run.plan.steps,s=steps[run.i];
+  if(!s){return finishRun(false)}
+  if(s.state==='queued'){if(s.hold){s.state='held'}else{s.state='running';s.el=0;run.wrote=0;s.ui.seg.classList.add('run')}paint(s,run.i);headState()}
+  if(s.state==='running'){
+    s.el+=dt;run.act+=dt;const p=Math.min(1,s.el/s.d);
+    // DOM writes at ~10 Hz; the bars glide between writes on a short CSS transition
+    if(now-(run.wrote||0)>=100||p>=1){run.wrote=now;
+      const txt=s.s(p);if(s.ui.st.textContent!==txt)s.ui.st.textContent=txt;
+      s.ui.bar.style.transform=`scaleX(${p})`;s.ui.segi.style.transform=`scaleX(${p})`;
+      const want=Math.floor(p*s.log.length+1e-6);while(s.logged<want)addLog(s,s.log[s.logged++]);
+      const ck=clock(run.act);if(ck!==run.ck){run.ck=ck;rclock.textContent=ck}}
+    if(p>=1){s.state='done';s.took=s.el;run.i++;paint(s,run.i-1);headState();
+      if(run.i>=steps.length){run.raf=requestAnimationFrame(()=>finishRun(false));return}}
+  }else{ // paused or held: nothing moves, so stop the loop until a control wakes it
+    run.sleeping=true;return}
+  run.raf=requestAnimationFrame(tick);
+}
+
+/* ---------- fold + wires ---------- */
+let K=0;const pairs=[];
+function procLine(plan,stopped){
+  const steps=plan.steps,done=steps.filter(s=>s.state==='done'),total=steps.reduce((a,s)=>a+s.took,0);
+  const d=h('div','proc'+(stopped?' stopped':''));d.dataset.k=++K;
+  d.append(h('span','pdot'));
+  const b=h('button','ptoggle');b.type='button';b.setAttribute('aria-expanded','false');
+  const ok=h('span','ok',stopped?`■ Stopped at step ${done.length+1} of ${steps.length}`:`✓ Ran ${steps.length} steps · ${plan.timeLabel||sec(total)}`);
+  const trail=h('span','trail',steps.map((s,i)=>plan.shorts[i]).join(' → '));
+  const chev=h('span','chev');chev.innerHTML=IC.exp;b.append(ok,trail,chev);d.append(b);
+  const ol=h('ol','psteps');ol.hidden=true;ol.id='ps'+K;b.setAttribute('aria-controls',ol.id);
+  steps.forEach((s,i)=>{const li=h('li');li.append(h('span','n',String(i+1).padStart(2,'0')));const t=h('span','t',s.t);if(s.edited)t.append(h('span','tag','edited'));
+    li.append(t,h('span','d',s.state==='done'?(s.tookLabel||sec(s.took)):s.state==='stopped'?'stopped':'not run'));ol.append(li)});
+  d.append(ol);b.onclick=()=>{const o=ol.hidden;ol.hidden=!o;b.setAttribute('aria-expanded',String(o))};
+  return d;
+}
+function resultCard(plan,k){const c=plan.card,el=h('div','card');el.tabIndex=0;el.dataset.k=k;el.setAttribute('role','group');el.setAttribute('aria-label','Result: '+c.title);
+  const kk=h('div','k');kk.append(h('span',null,'Result · '+c.k),h('span',null,'run #'+(4180+k)));
+  const dl=h('dl','kv');c.kv.forEach(([a,b])=>{dl.append(h('dt',null,a),h('dd',null,b))});
+  const act=h('div','act');const b1=h('button','btn',c.act[0]);b1.type='button';const b2=h('button','btn alt',c.act[1]);b2.type='button';act.append(b1,b2);
+  b1.onclick=()=>{const p=col.querySelector(`.proc[data-k="${k}"]`);const t=p.querySelector('.ptoggle');if(t.getAttribute('aria-expanded')==='false')t.click();p.scrollIntoView({block:'center',behavior:RM.matches?'auto':'smooth'});light(k,true);setTimeout(()=>light(k,false),1600)};
+  b2.onclick=()=>{q.value=c.follow;q.focus();autosize()};
+  el.append(kk,h('h4',null,c.title),dl,act);
+  return el;}
+function addWire(k,proc,card,animate){
+  const p=document.createElementNS(NS,'path');p.setAttribute('class','wire');p.setAttribute('pathLength','1');
+  const dot=document.createElementNS(NS,'circle');dot.setAttribute('class','pulse-dot');
+  wires.append(p,dot);const pair={k,proc,card,p,dot};pairs.push(pair);layoutWires();
+  if(animate&&!RM.matches){p.getBoundingClientRect();requestAnimationFrame(()=>p.classList.add('drawn'))}else p.classList.add('drawn');
+  const on=()=>light(k,true),off=()=>light(k,false);
+  for(const el of [card,proc]){el.addEventListener('pointerenter',on);el.addEventListener('pointerleave',off);el.addEventListener('focusin',on);el.addEventListener('focusout',off)}
+}
+function light(k,on){const pr=pairs.find(x=>x.k==k);if(!pr)return;pr.proc.classList.toggle('lit',on);pr.card.classList.toggle('lit',on);pr.p.classList.toggle('lit',on);pr.dot.classList.toggle('lit',on&&!RM.matches)}
+function layoutWires(){
+  if(!pairs.length)return;const cr=col.getBoundingClientRect();
+  for(const pr of pairs){const d=pr.proc.querySelector('.pdot').getBoundingClientRect(),c=pr.card.getBoundingClientRect();
+    const x=d.left+d.width/2-cr.left,y1=d.bottom-cr.top+1,y2=c.top-cr.top+26,x2=c.left-cr.left;
+    const r=Math.min(12,(x2-x)/2);const path=`M${x} ${y1} V${y2-r} Q${x} ${y2} ${x+r} ${y2} H${x2}`;
+    if(pr.p.getAttribute('d')!==path){pr.p.setAttribute('d',path);pr.dot.style.offsetPath=`path('${path}')`}}
+}
+new ResizeObserver(layoutWires).observe(col);
+new ResizeObserver(()=>{if(stick)follow()}).observe(log);
+
+function foldRail(target,cb){
+  if(RM.matches||!stick){railwrap.classList.remove('open');cb();return}
+  const a=rail.getBoundingClientRect(),b=target.getBoundingClientRect();
+  const g=h('div','ghost');document.body.append(g);
+  const anim=g.animate([{left:a.left+'px',top:a.top+'px',width:a.width+'px',height:a.height+'px',opacity:1},{left:b.left+'px',top:b.top+'px',width:b.width+'px',height:b.height+'px',opacity:.9}],{duration:520,easing:'cubic-bezier(.65,0,.35,1)',fill:'forwards'});
+  railwrap.classList.remove('open');
+  anim.onfinish=()=>{g.remove();cb()};
+}
+function finishRun(stopped){
+  if(!run)return;cancelAnimationFrame(run.raf);const plan=run.plan;
+  if(stopped){plan.steps.forEach((s,i)=>{if(i===run.i&&s.state!=='done')s.state='stopped';else if(s.state!=='done')s.state='skipped';paint(s,i)})}
+  run=null;setBusy(null);
+  const proc=procLine(plan,stopped);proc.style.opacity='0';col.append(proc);anchorEl=proc;follow();
+  foldRail(proc.querySelector('.ptoggle'),()=>{
+    proc.style.opacity='';
+    if(stopped){const m=botMsg();const doneN=plan.steps.filter(s=>s.state==='done').length;
+      const cut=plan.steps[doneN];m.b.append(h('p',null,cut?`Stopped during “${cut.t}”. ${doneN} of ${plan.steps.length} steps had finished and were not undone; nothing after that step ran.`:'Stopped after the last step. Everything finished.'));
+      follow();announce('Run stopped after '+doneN+(doneN===1?' step':' steps'));return}
+    const m=botMsg();anchorEl=proc;
+    setBusy(stream(m.b,plan.summary,'Writing summary',int=>{setBusy(null);
+      if(int){m.b.append(interruptedRow(m.a));return}
+      const k=+proc.dataset.k;const card=resultCard(plan,k);m.b.append(card);
+      if(!RM.matches)card.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
+      addWire(k,proc,card,true);follow();announce('Halyard finished: '+plan.card.title)}));
+  });
+}
+function interruptedRow(a){const r=h('div','interrupted');r.append(h('span',null,'Interrupted'));const d=h('button',null,'Discard');d.type='button';d.onclick=()=>a.remove();r.append(d);return r}
+
+/* ---------- send ---------- */
+function submit(text){
+  text=text.trim();if(!text)return;
+  if(busy)busy.stop();
+  const u=userMsg(text);anchorEl=u;stick=true;follow();
+  const plan=pick(text),m=botMsg();
+  setBusy(stream(m.b,plan.intro,'Planning',int=>{setBusy(null);if(int){m.b.append(interruptedRow(m.a));return}startRun(plan)}));
+}
+form.addEventListener('submit',e=>{e.preventDefault();if(busy){busy.stop();return}const t=q.value;q.value='';autosize();submit(t)});
+q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(q.value.trim()){if(busy)busy.stop();form.requestSubmit()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&busy){e.preventDefault();busy.stop()}});
+function autosize(){q.style.height='auto';q.style.height=Math.min(180,q.scrollHeight)+'px'}
+q.addEventListener('input',autosize);
+
+const chips=$('#chips');
+['Plan the team offsite in Porto instead','Rotate the staging API keys','Draft the Q4 incident report'].forEach(t=>{const b=h('button',null,t);b.type='button';b.onclick=()=>submit(t);chips.append(b)});
+
+/* ---------- seed: one finished run, then a live one ---------- */
+(function seed(){
+  const t='Book our Q1 offsite for the platform team. 9 people, Lisbon, Feb 11–13, under €9,000.';
+  userMsg(t);const plan=offsite(t);const m=botMsg();m.b.append(h('p',null,plan.intro[0]));
+  const took=[12400,31200,48100,9300,21800,11600];
+  plan.steps.forEach((s,i)=>{s.state='done';s.took=took[i]});
+  const proc=procLine(plan,false);col.append(proc);
+  const m2=botMsg();m2.b.append(h('p',null,plan.summary[0]));const card=resultCard(plan,+proc.dataset.k);m2.b.append(card);
+  addWire(+proc.dataset.k,proc,card,false);
+  log.scrollTop=log.scrollHeight;
+  setTimeout(()=>submit('Next: move the billing tables to the new pg-east-2 cluster. No downtime.'),900);
+})();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: liquid ink scenes</title>
+  <style>
+    :root { --blue: #1f3cff; --white: #ffffff; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; --sans: "Segoe UI Variable Display", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    * { box-sizing: border-box; margin: 0; }
+    html { background: var(--white); }
+    body { font: 17px/1.35 var(--sans); color: var(--blue); overflow-x: clip; }
+    .track { position: relative; }
+    .stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+    /* The headline is real text: transparent here, drawn as ink on the canvas from this element's own layout. */
+    .ink-title { position: absolute; left: 4vw; bottom: 5vh; font: 600 clamp(4.2rem, 13.5vw, 13rem)/0.86 var(--sans); letter-spacing: -0.055em; color: transparent; user-select: text; }
+    .ink-title span { display: block; }
+    .copy { position: absolute; left: 4vw; top: 12vh; max-width: 21rem; transition: opacity .35s; }
+    .copy .tag { font: 12px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+    .copy p { font-weight: 500; }
+    .copy[data-on="false"] { opacity: 0; visibility: hidden; }
+    .on-blue { color: var(--white); }
+    .pause { position: absolute; right: 16px; bottom: 16px; font: 12px/1 var(--mono); text-transform: uppercase; padding: 12px; border: 1px solid currentColor; border-radius: 99px; background: transparent; color: inherit; cursor: pointer; }
+    .pause[aria-pressed="true"]::after { content: "d"; }
+    :focus-visible { outline: 2px solid #ff6a00; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+    .after { min-height: 60svh; padding: 10vh 4vw; background: var(--white); }
+    .after h2 { font: 600 clamp(2rem, 5vw, 4rem)/1 var(--sans); letter-spacing: -0.04em; margin-bottom: 16px; }
+    @media (max-width: 700px) { .ink-title { bottom: auto; top: 9vh; } .copy { top: 31vh; left: 6vw; right: 6vw; } }
+  </style>
+</head>
+<body>
+  <div class="track" id="track">
+    <div class="stage" id="stage">
+      <!-- Decorative: the canvas only repeats what the headline and copy say. -->
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <h1 class="ink-title" id="title"><span>Soft</span><span>matter</span></h1>
+      <div class="copy" data-scene="0"><p class="tag">(00) Overview</p><p>A head made of one liquid. Move through it, then scroll: each scene floods out of the last.</p></div>
+      <div class="copy on-blue" data-scene="1" data-on="false"><p class="tag">(01) Vessel</p><p>The old object swells into the new ground colour. Two colours only; everything else is an edge.</p></div>
+      <div class="copy" data-scene="2" data-on="false"><p class="tag">(02) Return</p><p>Placeholder copy for a closing scene. The head comes back and faces the other way.</p></div>
+      <button class="pause" type="button" aria-pressed="false" id="pause">Pause</button>
+    </div>
+  </div>
+  <section class="after"><h2>After the scenes</h2><p>Normal page content continues here.</p></section>
+
+  <script>
+    const INK = {
+      colours: ['#ffffff', '#1f3cff'],    // ground 0 and ground 1; scenes alternate, objects take the other colour
+      holdVh: 70, travelVh: 110,          // scroll per scene hold and per transition
+      maxPixelRatio: 1.5, minScale: 0.5,  // render scale cap, and the floor the frame-time guard may drop to
+      threshold: 0.5,                     // where the summed field becomes ink
+      wobble: 0.05,                       // liquid edge (field noise)
+      follow: 0.35,                       // head turn towards the pointer, radians at the screen edge
+      push: 1.6, springK: 26, springDamp: 7,   // pointer drags nearby blobs; they spring home
+      dropletSpeed: 400,                  // px/s of pointer movement inside the ink before droplets break off (at most one per 60 ms)
+      scuffRadius: 70, scuffFade: 1.4,    // pointer trail that roughens type edges (css px, 1/s)
+    };
+
+    // ---- shapes: unions of soft ellipsoids (centre xyz, radii xyz, weight). Units: 1 = shape height. Faces +z. ----
+    const HEAD = [
+      [0, .17, -.12, .31, .34, .36, 1],                       // cranium
+      [0, .21, .1, .26, .24, .25, .8],                        // forehead
+      [0, .14, .3, .2, .045, .065, .7],                       // brow ridge
+      [0, -.06, .17, .2, .22, .2, .9],                        // mid face
+      [0, .01, .41, .05, .11, .1, 1],                         // nose
+      [0, -.08, .43, .035, .035, .05, .6],                    // nose tip
+      [0, -.18, .32, .09, .035, .06, .8],                     // lips
+      [0, -.33, .26, .085, .075, .085, 1],                    // chin
+      [.13, -.24, .06, .07, .12, .14, .8], [-.13, -.24, .06, .07, .12, .14, .8],   // jaw
+      [.3, .02, -.04, .045, .1, .07, .9], [-.3, .02, -.04, .045, .1, .07, .9],     // ears
+      [0, -.5, -.09, .13, .24, .14, 1],                       // neck
+      [0, -.78, -.1, .36, .12, .2, 1],                        // shoulders, cut by the screen edge
+    ];
+    const BOTTLE = [
+      [0, -.2, 0, .2, .26, .2, 1], [0, .02, 0, .2, .22, .2, 1], [0, .18, 0, .15, .12, .15, .9],
+      [0, .32, 0, .08, .1, .08, .9], [0, .44, 0, .085, .05, .085, 1], [0, -.38, 0, .19, .1, .19, 1],
+    ];
+    const rand = (s) => { const x = Math.sin(s * 12.9898) * 43758.5453; return x - Math.floor(x); };
+    const specks = (n, seed, sx, sy, sz, oy) => Array.from({ length: n }, (_, i) => [(rand(seed + i) - .5) * sx, oy + (rand(seed + i + 50) - .5) * sy, (rand(seed + i + 90) - .5) * sz, .008 + rand(seed + i + 130) * .014]);
+    const SCENES = [
+      { shape: HEAD, yaw: -1.15, box: [0.52, 0.06, 0.44, 1.25], specks: specks(7, 1, .5, .6, .5, .05) },
+      { shape: BOTTLE, yaw: 0.4, spin: true, box: [0.3, 0.12, 0.4, 0.8], specks: specks(16, 7, .3, .7, .3, -.05) },
+      { shape: HEAD, yaw: 1.15, box: [0.3, 0.08, 0.4, 1.2], specks: specks(4, 3, .5, .6, .5, .05) },
+    ];
+    const MAXB = 16, MAXD = 8, MAXH = 16, TRAIL = 16;
+
+    // ---- WebGL1, one full-screen pass. No render targets, no per-frame uploads beyond ~400 uniforms. ----
+    const canvas = document.getElementById('gl'), stage = document.getElementById('stage'), track = document.getElementById('track');
+    const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+    const FS = `#extension GL_OES_standard_derivatives : enable
+      precision highp float;
+      uniform vec2 res; uniform float time, wob, thresh, ga, gb, objInk, melt, textOn, textMelt, scale;
+      uniform vec4 box, flood;
+      uniform vec4 blob[${MAXB + MAXD}]; uniform vec3 cov[${MAXB + MAXD}];
+      uniform vec3 hole[${MAXH}]; uniform vec3 trail[${TRAIL}];
+      uniform sampler2D text; uniform vec3 c0, c1;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+      float aa(float v, float t){ float w = max(fwidth(v), 1e-4) * .8; return smoothstep(t - w, t + w, v); }
+      void main(){
+        vec2 p = gl_FragCoord.xy;
+        float n = vnoise(p / (90. * scale) + vec2(time * .15, -time * .11)) - .5;
+        // ground: the next colour floods out from the old object, with a liquid edge
+        float inside = flood.z < 0. ? 0. : 1. - aa(length(p - flood.xy) + n * flood.w, flood.z);
+        float v = mix(ga, gb, inside);
+        // object: summed soft blobs, thresholded. Pixels outside the object's box skip the loops entirely.
+        float f = 0., h = 0.;
+        if (p.x > box.x && p.x < box.z && p.y > box.y && p.y < box.w) {
+          for (int i = 0; i < ${MAXB + MAXD}; i++) {
+            vec4 b = blob[i]; if (b.z <= 0.) continue;
+            vec2 d = p - b.xy; vec3 c = cov[i];
+            float q = c.x * d.x * d.x + 2. * c.y * d.x * d.y + c.z * d.y * d.y;
+            if (q < 9.) f += b.z * exp(-q);
+          }
+          for (int i = 0; i < ${MAXH}; i++) { vec3 s = hole[i]; if (s.z <= 0.) continue; vec2 d = p - s.xy; h += exp(-dot(d, d) / (s.z * s.z)); }
+          f += n * wob * (1. + melt * 4.);
+        }
+        float body = aa(f, thresh);                          // edges measured outside the branch: no seams at the box
+        float specks = aa(h + n * .2, .5) * body;
+        v = mix(v, objInk, body);
+        v = mix(v, 1. - objInk, specks);
+        // type: crisp ink at rest; under the pointer's trail the edge turns grainy and worn
+        if (textOn > 0.) {
+          vec2 uv = p / res; vec4 t = texture2D(text, vec2(uv.x, 1. - uv.y));
+          float s = 0.;
+          for (int i = 0; i < ${TRAIL}; i++) { vec3 tr = trail[i]; if (tr.z <= 0.) continue; vec2 d = p - tr.xy; s += tr.z * exp(-dot(d, d) / (${INK.scuffRadius.toFixed(1)} * ${INK.scuffRadius.toFixed(1)} * scale * scale)); }
+          s = clamp(s, 0., 1.);
+          float grain = hash(floor(p / max(1., 1.3 * scale))) - .5, coarse = vnoise(p / (14. * scale)) - .5;
+          float m = mix(t.r, t.g, clamp(s * .85 + textMelt, 0., 1.));
+          float th = max(.5 - s * .22 + (grain * .55 + coarse * .6) * max(s, textMelt), .14) + textMelt * .55;
+          float ink = textOn * (s + textMelt > .001 ? step(th, m) : aa(m, .5));
+          v = mix(v, 1. - v, ink);                           // XOR: the type inverts whatever it crosses
+        }
+        gl_FragColor = vec4(mix(c0, c1, v), 1.);
+      }`;
+    const VS = 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }';
+    function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+    gl.getExtension('OES_standard_derivatives');
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const U = {}; for (const k of ['res', 'time', 'wob', 'thresh', 'ga', 'gb', 'objInk', 'melt', 'textOn', 'textMelt', 'scale', 'box', 'flood', 'blob', 'cov', 'hole', 'trail', 'text', 'c0', 'c1']) U[k] = gl.getUniformLocation(prog, k === 'blob' || k === 'cov' || k === 'hole' || k === 'trail' ? k + '[0]' : k);
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    gl.uniform3fv(U.c0, hex(INK.colours[0])); gl.uniform3fv(U.c1, hex(INK.colours[1]));
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.uniform1i(U.text, 0);
+
+    // ---- headline -> texture, once per resize: R = crisp letters, G = blurred letters ----
+    const titleEl = document.getElementById('title'), textCan = document.createElement('canvas'), tctx = textCan.getContext('2d');
+    function drawTitle() {
+      textCan.width = canvas.width; textCan.height = canvas.height;
+      const k = canvas.width / innerWidth, cs = getComputedStyle(titleEl), fs = parseFloat(cs.fontSize);
+      tctx.setTransform(k, 0, 0, k, 0, 0); tctx.fillStyle = '#000'; tctx.fillRect(0, 0, innerWidth, innerHeight);
+      tctx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`; tctx.letterSpacing = cs.letterSpacing; tctx.textBaseline = 'alphabetic';
+      const lines = [...titleEl.children].map((el) => { const r = el.getBoundingClientRect(), m = tctx.measureText(el.textContent);
+        return [el.textContent, r.left, r.top + (r.height - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent]; });
+      tctx.globalCompositeOperation = 'lighter';
+      tctx.fillStyle = '#f00'; for (const [t, x, y] of lines) tctx.fillText(t, x, y);
+      tctx.filter = `blur(${fs * 0.045}px)`; tctx.fillStyle = '#0f0'; for (const [t, x, y] of lines) tctx.fillText(t, x, y);
+      tctx.filter = 'none'; tctx.globalCompositeOperation = 'source-over';
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textCan);
+    }
+
+    // ---- 3D blob -> 2D gaussian (orthographic): covariance of the projection, inverted for the shader ----
+    function project(shape, yaw, pitch, S, ox, oy, out, off, swell, weight) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const rot = (x, y, z) => { const x1 = cy * x + sy * z, z1 = -sy * x + cy * z; return [x1, cp * y - sp * z1, sp * y + cp * z1]; };
+      shape.forEach(([x, y, z, rx, ry, rz, w], i) => {
+        const c = rot(x, y, z), ax = rot(rx, 0, 0), ay = rot(0, ry, 0), az = rot(0, 0, rz), g = S * S * swell * swell;
+        const a = (ax[0] ** 2 + ay[0] ** 2 + az[0] ** 2) * g, b = (ax[0] * ax[1] + ay[0] * ay[1] + az[0] * az[1]) * g, d = (ax[1] ** 2 + ay[1] ** 2 + az[1] ** 2) * g;
+        const det = a * d - b * b;
+        out.push({ x: ox + c[0] * S + off[i * 2], y: oy + c[1] * S + off[i * 2 + 1], w: w * weight, ia: d / det, ib: -b / det, ic: a / det, r: S * swell * Math.max(rx, ry, rz) });
+      });
+      return rot;
+    }
+
+    // ---- state ----
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let W = 0, H = 0, scale = 1, pr = 1, paused = false, visible = true, idle = false;
+    const ptr = { x: -1e4, y: -1e4, vx: 0, vy: 0, in: false, sx: 0, sy: 0, t: 0 };
+    const off = new Float32Array(MAXB * 2), vel = new Float32Array(MAXB * 2);
+    const drops = Array.from({ length: MAXD }, () => ({ w: 0, x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0, life: 0, r: 0 }));
+    const trail = Array.from({ length: TRAIL }, () => ({ x: 0, y: 0, s: 0 })); let trailI = 0;
+    let lastDrop = 0, target = 0, cur = 0, time = 0, last = performance.now(), slow = 0, frameAvg = 16;
+    const HOLD = INK.holdVh / 100, TRAV = INK.travelVh / 100, N = SCENES.length;
+    track.style.height = `${(N * HOLD + (N - 1) * TRAV) * 100 + 100}svh`;
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    function resize() {
+      pr = Math.min(devicePixelRatio || 1, INK.maxPixelRatio) * scale;
+      W = innerWidth; H = stage.clientHeight;
+      canvas.width = Math.round(W * pr); canvas.height = Math.round(H * pr);
+      gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(U.res, canvas.width, canvas.height); gl.uniform1f(U.scale, pr);
+      drawTitle(); wake();
+    }
+    function scroll() {   // progress in "scene units": k + f, with holds at each scene
+      const r = track.getBoundingClientRect(), vh = H / 100, y = Math.max(0, -r.top) / (100 * vh);
+      let x = y; for (let k = 0; k < N; k++) { if (x <= HOLD) return k; x -= HOLD; if (k === N - 1) return k; if (x <= TRAV) return k + x / TRAV; x -= TRAV; }
+      return N - 1;
+    }
+    addEventListener('scroll', () => { target = scroll(); }, { passive: true });
+    addEventListener('resize', resize);
+    stage.addEventListener('pointermove', (e) => {
+      const now = performance.now(), dt = Math.max(1, now - ptr.t) / 1000, x = e.clientX, y = H - e.clientY;
+      if (ptr.in) { ptr.vx = (x - ptr.x) / dt; ptr.vy = (y - ptr.y) / dt; }
+      ptr.x = x; ptr.y = y; ptr.t = now; ptr.in = true;
+    });
+    stage.addEventListener('pointerleave', () => { ptr.in = false; ptr.vx = ptr.vy = 0; });
+    document.getElementById('pause').addEventListener('click', (e) => { paused = !paused; e.currentTarget.setAttribute('aria-pressed', paused); });
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) wake(); }).observe(track);
+    document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+    function sceneTransform(sc, rect) {   // object box (fractions of the screen) -> scale and centre in device px
+      let [bx, by, bw, bh] = sc.box;
+      if (W < 700) { bx = 0.1; bw = 0.8; by = sc.shape === HEAD ? 0.38 : 0.3; bh = sc.shape === HEAD ? 0.85 : 0.55; }
+      const S = Math.min(bw * W, bh * H) * pr * (sc.shape === HEAD ? 0.82 : 1);
+      return { S, ox: (bx + bw / 2) * W * pr, oy: (1 - by - bh / 2) * H * pr };
+    }
+
+    function frame(now) {
+      if (!visible) { idle = true; return; }
+      const rawDt = Math.min((now - last) / 1000, 0.1); last = now;
+      const still = reduce.matches, moving = !paused && !still; let busy = moving;
+      if (moving) time += rawDt;
+      cur = still ? target : cur + (target - cur) * (1 - Math.exp(-rawDt * 10));
+      const k = Math.min(Math.floor(cur), N - 2), f = Math.min(Math.max(cur - k, 0), 1);
+      const shown = f < 0.5 ? k : k + 1, sc = SCENES[shown];
+      // pointer
+      ptr.sx += ((ptr.in ? ptr.x / W * 2 - 1 : 0) - ptr.sx) * (1 - Math.exp(-rawDt * 3));
+      ptr.sy += ((ptr.in ? ptr.y / H * 2 - 1 : 0) - ptr.sy) * (1 - Math.exp(-rawDt * 3));
+      const px = ptr.x * pr, py = ptr.y * pr, speed = Math.hypot(ptr.vx, ptr.vy);
+      // transition phases: the old object swells into the flood (0..0.5), the new one gathers (0.5..1)
+      const melt = f < 0.5 ? ss(0.05, 0.5, f) : 0, gather = f < 0.5 ? 1 : ss(0.5, 0.95, f);
+      const T = sceneTransform(sc), turn = still ? 0 : ptr.sx * INK.follow;
+      const yaw = sc.yaw + turn + (moving ? Math.sin(time * 0.2) * 0.12 : 0) + (sc.spin && moving ? time * 0.25 : 0);
+      const pitch = still ? 0 : -ptr.sy * 0.1;
+      const swell = 1 + melt * 0.9 + (1 - gather) * 0.5, weight = (1 + melt * 0.6) * (0.5 + 0.5 * gather);   // arrives as a dense core that spreads into the shape
+      // springs: blobs near a moving pointer are dragged along, then pulled home
+      const blobs = [];
+      project(sc.shape, yaw, pitch, T.S, T.ox, T.oy, blobs, off, swell, weight);
+      const dt = Math.min(rawDt, 1 / 30);
+      blobs.forEach((b, i) => {
+        let fx = -off[i * 2] * INK.springK, fy = -off[i * 2 + 1] * INK.springK;
+        if (ptr.in && moving) { const d = Math.hypot(px - b.x, py - b.y), near = Math.max(0, 1 - d / (b.r * 1.3)); fx += ptr.vx * pr * near * INK.push * 6; fy += ptr.vy * pr * near * INK.push * 6; }
+        vel[i * 2] = (vel[i * 2] + fx * dt) * Math.exp(-INK.springDamp * dt); vel[i * 2 + 1] = (vel[i * 2 + 1] + fy * dt) * Math.exp(-INK.springDamp * dt);
+        off[i * 2] += vel[i * 2] * dt; off[i * 2 + 1] += vel[i * 2 + 1] * dt;
+        if (Math.abs(off[i * 2]) + Math.abs(vel[i * 2]) > 0.05) busy = true;
+      });
+      // droplets: a fast stroke through the ink tears small drops loose; they stretch, then fall back in
+      let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+      for (const b of blobs) { minX = Math.min(minX, b.x - b.r * 2.2); maxX = Math.max(maxX, b.x + b.r * 2.2); minY = Math.min(minY, b.y - b.r * 2.2); maxY = Math.max(maxY, b.y + b.r * 2.2); }
+      const inBox = ptr.in && blobs.some((b) => Math.hypot(px - b.x, py - b.y) < b.r * 0.8);   // the pointer is in the ink, not just near it
+      if (moving && inBox && speed > INK.dropletSpeed && (f === 0 || f === 1) && now - lastDrop > 60) {
+        lastDrop = now;
+        const d = drops.find((d) => d.life <= 0);
+        if (d) Object.assign(d, { x: px, y: py, hx: px, hy: py, vx: ptr.vx * pr * 0.5, vy: ptr.vy * pr * 0.5, life: 1, r: T.S * (0.025 + Math.random() * 0.025) });
+      }
+      for (const d of drops) {
+        if (d.life <= 0) { d.w = 0; continue; }
+        d.life -= dt * 0.8; busy = true;
+        d.vx = (d.vx - (d.x - d.hx) * 9 * dt) * Math.exp(-3 * dt); d.vy = (d.vy - (d.y - d.hy) * 9 * dt) * Math.exp(-3 * dt);
+        d.x += d.vx * dt; d.y += d.vy * dt; d.w = Math.min(1, d.life * 3) * gather;
+        minX = Math.min(minX, d.x - d.r * 3); maxX = Math.max(maxX, d.x + d.r * 3); minY = Math.min(minY, d.y - d.r * 3); maxY = Math.max(maxY, d.y + d.r * 3);
+      }
+      ptr.vx *= Math.exp(-dt * 12); ptr.vy *= Math.exp(-dt * 12);
+      // pack uniforms
+      const B = new Float32Array((MAXB + MAXD) * 4), C = new Float32Array((MAXB + MAXD) * 3);
+      blobs.forEach((b, i) => { B.set([b.x, b.y, b.w, 0], i * 4); C.set([b.ia, b.ib, b.ic], i * 3); });
+      drops.forEach((d, j) => { const i = MAXB + j, ir = 1 / (d.r * d.r); B.set([d.x, d.y, d.w, 0], i * 4); C.set([ir, 0, ir], i * 3); });
+      const rot = (x, y, z) => { const c1 = Math.cos(yaw), s1 = Math.sin(yaw), x1 = c1 * x + s1 * z, z1 = -s1 * x + c1 * z; return [x1, Math.cos(pitch) * y - Math.sin(pitch) * z1]; };
+      const Hh = new Float32Array(MAXH * 3);
+      sc.specks.slice(0, MAXH).forEach(([x, y, z, r], i) => { const q = rot(x, y, z); Hh.set([T.ox + q[0] * T.S, T.oy + q[1] * T.S, r * T.S * gather * (1 - melt)], i * 3); });
+      // trail for the type
+      if (ptr.in && speed > 30 && !paused) { trail[trailI] = { x: px, y: py, s: 0.55 }; trailI = (trailI + 1) % TRAIL; }
+      const Tr = new Float32Array(TRAIL * 3); let anyTrail = false;
+      trail.forEach((t, i) => { t.s *= Math.exp(-dt * INK.scuffFade); if (t.s < 0.01) t.s = 0; else anyTrail = true; Tr.set([t.x, t.y, t.s], i * 3); });
+      // flood: from the old object's centre, easing the covered area so the last corner does not flash
+      const T0 = sceneTransform(SCENES[k]), far = Math.hypot(Math.max(T0.ox, canvas.width - T0.ox), Math.max(T0.oy, canvas.height - T0.oy)) * 1.15;
+      const fr = f <= 0 ? -1 : f >= 1 ? 1e6 : far * Math.sqrt(ss(0.08, 0.7, f));
+      gl.uniform4f(U.flood, T0.ox, T0.oy, fr, 120 * pr * ss(0, 0.5, fr / far));
+      gl.uniform1f(U.ga, k % 2); gl.uniform1f(U.gb, (k + 1) % 2); gl.uniform1f(U.objInk, 1 - shown % 2);
+      gl.uniform4f(U.box, minX, minY, maxX, maxY);
+      gl.uniform4fv(U.blob, B); gl.uniform3fv(U.cov, C); gl.uniform3fv(U.hole, Hh); gl.uniform3fv(U.trail, Tr);
+      gl.uniform1f(U.time, time); gl.uniform1f(U.wob, INK.wobble); gl.uniform1f(U.thresh, INK.threshold); gl.uniform1f(U.melt, melt);
+      const titleMelt = ss(0.0, 0.3, cur);
+      gl.uniform1f(U.textOn, cur < 0.45 ? 1 : 0); gl.uniform1f(U.textMelt, titleMelt);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // DOM: the headline stays selectable while it shows; copy follows the scene
+      titleEl.style.visibility = titleMelt > 0.9 ? 'hidden' : 'visible';
+      document.querySelectorAll('.copy').forEach((el) => { el.dataset.on = +el.dataset.scene === shown && Math.abs(f - 0.5) > 0.3; });
+      stage.style.color = shown % 2 ? INK.colours[0] : INK.colours[1];
+      // frame-time guard: step the render scale down when frames are genuinely late
+      frameAvg += (rawDt * 1000 - frameAvg) * 0.05;
+      slow = frameAvg > 24 ? slow + rawDt : 0;
+      if (slow > 2 && scale > INK.minScale) { scale = Math.max(INK.minScale, scale * 0.75); slow = 0; resize(); }
+      if (busy || anyTrail || Math.abs(target - cur) > 1e-4) requestAnimationFrame(frame);
+      else idle = true;                                   // nothing moves: stop drawing until scroll, pointer or resize
+    }
+    const wake = () => { if (idle && visible) { idle = false; last = performance.now(); requestAnimationFrame(frame); } };
+    for (const ev of ['scroll', 'pointermove', 'resize']) addEventListener(ev, wake, { passive: true });
+    document.getElementById('pause').addEventListener('click', wake);
+    reduce.addEventListener('change', wake);
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { resize(); target = cur = scroll(); requestAnimationFrame(frame); });
+  </script>
+</body>
+</html>
