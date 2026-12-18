@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: glyph seam between two sections</title>
+  <style>
+    :root { --paper: #efece4; --ink: #202020; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--paper); color: var(--ink); font: 18px/1.5 "Segoe UI Variable Display", "Helvetica Neue", Helvetica, sans-serif; overflow-x: clip; }
+    h1, h2 { font-weight: 600; font-size: clamp(2.2rem, 4.6vw, 4.4rem); line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+    p { max-width: 52ch; }
+    .tag { font: 14px/1.4 var(--mono); text-transform: uppercase; }
+    .pause { font: 12px/1 var(--mono); text-transform: uppercase; padding: 12px; border: 0; border-radius: 4px; background: #dedbd2; color: #202020; cursor: pointer; }
+    .pause[aria-pressed="true"]::after { content: "d"; }
+    :focus-visible { outline: 2px solid #c2500a; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+    :root { --seam: 360px; }
+    @media (min-width: 901px) { :root { --seam: 520px; } }
+    section { position: relative; min-height: 100svh; padding: 12vh 5vw; display: grid; align-content: center; justify-items: start; gap: 24px; }
+    .dark { background: var(--ink); color: #f4f1ea; }
+    /* The seam lives inside the section below, which makes room for it, so no text ever sits under it. */
+    .has-seam { padding-top: calc(var(--seam) + 4vh); }
+    .seam { position: absolute; inset: -1px 0 auto; width: 100%; height: var(--seam); pointer-events: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <p class="tag">Pattern demo</p>
+      <h1>Paper on this side.</h1>
+      <p>Scroll slowly. The edge between the two sections is made of type, and its wave moves with the page.</p>
+      <button class="pause" type="button" aria-pressed="false">Pause</button>
+    </section>
+    <section class="dark has-seam">
+      <canvas class="seam" aria-hidden="true"></canvas>
+      <h2>Ink on this one.</h2>
+      <p>Tiles flip near the edge, letters scatter away from it, and a few of them change every moment.</p>
+    </section>
+    <section class="has-seam">
+      <canvas class="seam" aria-hidden="true"></canvas>
+      <h2>And back again.</h2>
+      <p>The same script. Colours come from the two sections it joins.</p>
+    </section>
+  </main>
+  <script>
+    const SEAM = {
+      cell: 14, aspect: 0.55,                                // row height in px, glyph width / height
+      text: 'paper · ink · margin · column · gutter · baseline · folio · proof · galley · press · ',
+      waves: [[0.045, 0.09], [0.12, 0.05], [0.33, 0.025]],    // [frequency per column, height as a share of the seam]
+      travel: 0.5, drift: 0.045,                             // rows of wave movement per screen pass; sideways shift per row
+      tiles: 0.085, letters: 0.1,                            // decay length of inverted tiles and loose letters, share of height
+      flickerMs: 120, flickerCells: 12,                      // life when nobody scrolls
+    };
+    const ease = (t) => t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
+    const hash = (a, b, c) => {
+      let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791);
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const noise = (x, y, s) => { // smooth value noise: gives clumps instead of static
+      const i = Math.floor(x), j = Math.floor(y), u = ease(x - i), v = ease(y - j);
+      return lerp(lerp(hash(i, j, s), hash(i + 1, j, s), u), lerp(hash(i, j + 1, s), hash(i + 1, j + 1, s), u), v);
+    };
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const background = (node) => { const c = getComputedStyle(node).backgroundColor; return c === 'rgba(0, 0, 0, 0)' ? getComputedStyle(document.body).backgroundColor : c; };
+    const glyphs = SEAM.text.toUpperCase();
+    let paused = false;
+
+    for (const canvas of document.querySelectorAll('.seam')) {
+      const ctx = canvas.getContext('2d');
+      const above = background(canvas.parentElement.previousElementSibling), below = background(canvas.parentElement);
+      let cols, rows, cw, ch, rolls, step = null, inView = false, timer = 0;
+
+      function resize() {
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
+        rows = Math.round(canvas.clientHeight / SEAM.cell);
+        cols = Math.round(canvas.clientWidth / (SEAM.cell * SEAM.aspect));
+        cw = canvas.width / cols; ch = canvas.height / rows;
+        rolls = new Uint8Array(cols * rows); // bumping a cell's roll gives it a new letter and a new random draw
+        step = null; move();
+      }
+      function edge(x) {
+        let y = 0.5 + step / 2 / rows; // the edge also lags the page slightly: cheap parallax
+        SEAM.waves.forEach(([f, height], i) => { y += (noise(x * f + step * SEAM.drift * (i + 1), 0, 10 + i) - 0.5) * 2 * height; });
+        return Math.min(0.86, Math.max(0.14, y)) * rows;
+      }
+      function paint() {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = above; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.font = `500 ${ch * 0.74}px ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let x = 0; x < cols; x++) {
+          const line = edge(x), left = Math.round(x * cw), width = Math.round((x + 1) * cw) - left;
+          for (let y = 0; y < rows; y++) {
+            const roll = rolls[y * cols + x], away = Math.abs(y + 0.5 - line);
+            const guard = ease(Math.min(1, Math.min(y, rows - 1 - y) / (0.14 * rows))); // both ends stay clean, so the canvas edge never shows
+            const clump = 0.86 * noise(x * 0.09, y * 0.8, 3) + 0.14 * hash(x, y, 4 + roll);
+            const loose = 0.8 * noise(x * 0.2, y, 6) + 0.2 * hash(x, y, 7 + roll);
+            const flipped = away < -Math.log((1 - clump) / (0.4 * guard)) * SEAM.tiles * rows;
+            const scattered = away < -Math.log(loose / (0.62 * guard)) * SEAM.letters * rows;
+            const lower = (y + 0.5 >= line) !== flipped, top = Math.round(y * ch), height = Math.round((y + 1) * ch) - top;
+            if (lower) { ctx.globalAlpha = 1; ctx.fillStyle = below; ctx.fillRect(left, top, width, height); }
+            // Each row reads the text from its own offset, so words survive instead of noise.
+            const char = glyphs[(x + Math.floor(hash(y, 0, 5) * glyphs.length) + 7 * roll) % glyphs.length];
+            if (char === ' ' || !(flipped || scattered)) continue;
+            ctx.globalAlpha = flipped ? 1 : Math.max(0.28, 1 - away / (0.3 * rows));
+            ctx.fillStyle = lower ? above : below;
+            ctx.fillText(char, left + width / 2, top + height * 0.56);
+          }
+        }
+      }
+      function move() { // whole steps only: type jumps from cell to cell, it does not slide
+        const box = canvas.getBoundingClientRect();
+        const passed = Math.min(1, Math.max(0, (innerHeight - box.top) / (innerHeight + box.height)));
+        const next = still.matches ? 0 : Math.round((0.5 - passed) * SEAM.travel * rows);
+        if (next !== step) { step = next; paint(); }
+      }
+      function flicker() {
+        if (paused || document.hidden) return;
+        for (let i = 0; i < SEAM.flickerCells; i++) {
+          const x = Math.floor(Math.random() * cols), y = Math.round(edge(x) + (Math.random() - 0.5) * rows * 0.4);
+          if (y >= 0 && y < rows) rolls[y * cols + x]++;
+        }
+        paint(); // shortcut: repaints every cell, repaint only changed cells if several seams can be on screen at once
+      }
+      function sync() { clearInterval(timer); if (inView && !still.matches) timer = setInterval(flicker, SEAM.flickerMs); }
+      new ResizeObserver(resize).observe(canvas);
+      new IntersectionObserver(([e]) => { inView = e.isIntersecting; sync(); }).observe(canvas);
+      addEventListener('scroll', () => { if (inView) move(); }, { passive: true });
+      still.addEventListener('change', () => { sync(); move(); });
+    }
+    const pause = document.querySelector('.pause');
+    pause.addEventListener('click', () => { paused = !paused; pause.setAttribute('aria-pressed', paused); });
+  </script>
+</body>
+</html>

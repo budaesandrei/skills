@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnetic filings</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --paper: #f2efe7;
+    --ink: #1b1d22;
+    --muted: #5d606a;
+    --cobalt: #2440d0;
+    --cobalt-deep: #1a2f9e;
+    --line: rgba(27, 29, 34, .1);
+    --font: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: var(--font); color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
+
+  .demo-note {
+    font-size: 13px; color: var(--muted); padding: 10px 24px; border-bottom: 1px solid var(--line);
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; background: #ebe7dc;
+  }
+  .demo-note strong { color: var(--ink); font-weight: 600; }
+
+  .hero { position: relative; min-height: min(860px, calc(100vh - 40px)); overflow: hidden; display: flex; flex-direction: column; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  nav {
+    position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between;
+    max-width: 1180px; width: 100%; margin: 0 auto; padding: 22px 24px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; font-size: 17px; color: var(--ink); text-decoration: none; }
+  .logo svg { display: block; }
+  .links { display: flex; gap: 28px; font-size: 14px; }
+  .links a, .signin { color: var(--muted); text-decoration: none; }
+  .links a:hover, .signin:hover { color: var(--ink); }
+  .signin { font-size: 14px; font-weight: 500; }
+
+  .copy {
+    position: relative; z-index: 1; margin: auto; padding: 40px 24px 96px; max-width: 760px; text-align: center;
+  }
+  .eyebrow {
+    display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted);
+    border: 1px solid var(--line); background: rgba(242, 239, 231, .85); padding: 6px 12px; border-radius: 999px;
+  }
+  .eyebrow b { color: var(--cobalt); font-weight: 600; }
+  h1 {
+    font-size: clamp(38px, 6.4vw, 72px); line-height: 1.02; letter-spacing: -.035em; margin: 22px 0 18px; font-weight: 700;
+  }
+  .lede { font-size: clamp(16px, 1.9vw, 19px); line-height: 1.55; color: var(--muted); max-width: 560px; margin: 0 auto; }
+  .ctas { margin-top: 36px; display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-size: 16px; font-weight: 600; border: 0; cursor: pointer; border-radius: 12px;
+    padding: 15px 24px; text-decoration: none; display: inline-flex; align-items: center; gap: 10px;
+  }
+  .btn-primary {
+    background: var(--cobalt); color: #fff;
+    box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 8px 24px -8px rgba(36, 64, 208, .65), 0 0 0 6px rgba(36, 64, 208, .08);
+    transition: background .2s, transform .2s;
+  }
+  .btn-primary:hover { background: var(--cobalt-deep); }
+  .btn-primary:active { transform: translateY(1px); }
+  .btn-primary:focus-visible, .btn-ghost:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .btn-ghost { color: var(--ink); background: rgba(242, 239, 231, .9); border: 1px solid rgba(27,29,34,.16); }
+  .btn-ghost:hover { border-color: rgba(27,29,34,.35); }
+  .fine { margin-top: 16px; font-size: 13px; color: var(--muted); }
+
+  .proof {
+    position: relative; z-index: 1; border-top: 1px solid var(--line); background: rgba(242, 239, 231, .9);
+    padding: 18px 24px; display: flex; gap: 40px; justify-content: center; flex-wrap: wrap;
+    font-size: 15px; font-weight: 600; letter-spacing: .02em; color: #8a8c93;
+  }
+  .proof span:first-child { font-weight: 400; letter-spacing: 0; color: var(--muted); font-size: 13px; align-self: center; }
+
+  @media (max-width: 720px) {
+    .links { display: none; }
+    .copy { padding-bottom: 64px; }
+    .proof { gap: 18px 26px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="demo-note"><strong>Magnetic filings</strong><span>Move your pointer through the hero. Click anywhere to send a pulse.</span></div>
+
+<header class="hero" id="hero">
+  <canvas id="field" aria-hidden="true"></canvas>
+  <nav>
+    <a class="logo" href="#" aria-label="Lodestar home">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 3v9a7 7 0 0 0 14 0V3h-4v9a3 3 0 0 1-6 0V3z" fill="#1b1d22"/><rect x="4" y="3" width="4" height="3" fill="#2440d0"/><rect x="14" y="3" width="4" height="3" fill="#2440d0"/></svg>
+      Lodestar
+    </a>
+    <div class="links"><a href="#">Product</a><a href="#">Customers</a><a href="#">Pricing</a><a href="#">Docs</a></div>
+    <a class="signin" href="#">Sign in</a>
+  </nav>
+
+  <div class="copy" id="copy">
+    <span class="eyebrow"><b>New</b> Auto-triage for Slack and email</span>
+    <h1>Every ticket finds<br>its owner.</h1>
+    <p class="lede">Lodestar reads each incoming request, works out who should handle it, and routes it there in under a second. No rules to maintain.</p>
+    <div class="ctas">
+      <button class="btn btn-primary" id="magnet" type="button">Start free trial
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <a class="btn btn-ghost" href="#">Book a demo</a>
+    </div>
+    <p class="fine">14 days free. No card required.</p>
+  </div>
+
+  <div class="proof"><span>Routing 2.1M tickets a month for</span><span>NORTHWIND</span><span>Halcyon</span><span>PARCEL&amp;CO</span><span>Brightwater</span><span>OAKMONT</span></div>
+</header>
+
+<script>
+(() => {
+  const hero = document.getElementById('hero');
+  const canvas = document.getElementById('field');
+  const ctx = canvas.getContext('2d');
+  const copy = document.getElementById('copy');
+  const magnet = document.getElementById('magnet');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Adaptive quality: when frames run slow, step to wider spacing and a lower canvas resolution.
+  // Steps only go coarser during a page view, so the field never flips back and forth.
+  // Level 0 draws one transformed rect per filing: light on the GPU, heavy on the CPU. Level 1 draws the same
+  // shapes as one path per colour: a third of the CPU cost, more GPU work. Then the spacing widens.
+  const LEVELS = [{ gap: 1, dpr: 2, rects: true }, { gap: 1, dpr: 2 }, { gap: 1.15, dpr: 1.5 }, { gap: 1.3, dpr: 1.5 }, { gap: 1.5, dpr: 1 }, { gap: 1.75, dpr: 1 }];
+  const WINDOW = 60, SLOW_MS = 25, SLOW_MAX = 1;   // a frame over 25 ms is slow; the target is fewer than 5% slow
+  let level = 0, slowCount = 0, seen = 0;
+
+  let W = 0, H = 0, dpr = 1, N = 0, frame = 0;
+  let fx, fy, fa, fw, fbase, fnear;          // position, angle, angular velocity, base alpha
+  let bvx, bvy, dvx, dvy;                    // fixed pull of the button; slow drift, refreshed a quarter at a time
+  let bx = 0, by = 0;                 // button centre
+  const ptr = { x: -9999, y: -9999, s: 0, on: false, mx: 1, my: 0, lastMove: -1e9 };
+  const pulses = [];
+  let raf = 0, last = 0, visible = true;
+
+  function layout() {
+    const r = hero.getBoundingClientRect();
+    dpr = Math.min(LEVELS[level].dpr, devicePixelRatio || 1);
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const gap = (W < 600 ? 14 : 17) * LEVELS[level].gap;
+    const cols = Math.ceil(W / gap) + 1, rows = Math.ceil(H / gap) + 1;
+    N = cols * rows;
+    fx = new Float32Array(N); fy = new Float32Array(N); fa = new Float32Array(N); fw = new Float32Array(N); fbase = new Float32Array(N); fnear = new Uint8Array(N);
+    bvx = new Float32Array(N); bvy = new Float32Array(N); dvx = new Float32Array(N); dvy = new Float32Array(N); fmag = new Float32Array(N);
+    const Rb = W < 600 ? 150 : 230;
+    const b = magnet.getBoundingClientRect(); bx = b.left + b.width / 2 - r.left; by = b.top + b.height / 2 - r.top;
+    // dim filings behind the headline so the copy stays readable
+    const c = copy.getBoundingClientRect();
+    const cx = (c.left + c.right) / 2 - r.left, cy = (c.top + c.bottom) / 2 - r.top;
+    const hw = Math.min(c.width, 640) / 2, hh = c.height / 2 - 30;
+    const texts = [...copy.querySelectorAll('.lede, .fine')].map(el => {
+      const q = el.getBoundingClientRect();
+      return { left: q.left - r.left, right: q.right - r.left, top: q.top - r.top, bottom: q.bottom - r.top };
+    });
+    const navs = [...hero.querySelectorAll('.logo, .links, .signin')].map(el => {
+      const q = el.getBoundingClientRect();
+      return { left: q.left - r.left, right: q.right - r.left, top: q.top - r.top, bottom: q.bottom - r.top };
+    });
+    let i = 0;
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++, i++) {
+      // a little jitter so it reads as scattered dust, not a printed grid
+      const j1 = Math.sin(i * 12.9898) * 43758.5453, j2 = Math.sin(i * 78.233) * 12345.678;
+      fx[i] = col * gap + (j1 - Math.floor(j1) - .5) * gap * .55;
+      fy[i] = row * gap + (j2 - Math.floor(j2) - .5) * gap * .55;
+      const dx = Math.max(0, Math.abs(fx[i] - cx) - hw) / 90, dy = Math.max(0, Math.abs(fy[i] - cy) - hh) / 70;
+      const out = Math.min(1, Math.hypot(dx, dy));
+      fbase[i] = .16 + .84 * out * out * (3 - 2 * out);
+      // but let the halo around the button show: that is where the field leads
+      const db = Math.hypot((fx[i] - bx) / 1.7, (fy[i] - by) * 1.2);
+      if (db < 120 && !texts.some(t => fx[i] > t.left - 6 && fx[i] < t.right + 6 && fy[i] > t.top - 4 && fy[i] < t.bottom + 4))
+        fbase[i] = Math.max(fbase[i], .75 * Math.min(1, (120 - db) / 45));
+      for (const t of navs) if (fx[i] > t.left - 14 && fx[i] < t.right + 14 && fy[i] > t.top - 10 && fy[i] < t.bottom + 10) fbase[i] = Math.min(fbase[i], .12);
+      if (Math.abs(fx[i] - bx) < b.width / 2 + 6 && Math.abs(fy[i] - by) < b.height / 2 + 6) fbase[i] = 0;
+      fnear[i] = Math.hypot(fx[i] - bx, fy[i] - by) < (W < 600 ? 95 : 140) ? BUCKETS : 0;
+      fa[i] = Math.atan2(by - fy[i], bx - fx[i]);
+      fw[i] = 0;
+      // the button: a monopole every filing nearby points at. It never moves, so its pull is computed once.
+      const ddx = bx - fx[i], ddy = by - fy[i], d = Math.hypot(ddx, ddy) + 1e-3, w = 1.25 / (1 + (d / Rb) * (d / Rb));
+      bvx[i] = ddx / d * w; bvy[i] = ddy / d * w;
+    }
+    drift(0, 1, performance.now() / 1000);
+  }
+
+  // drift: a slow, faint background field. It turns at about 0.04 rad/s, so refreshing each filing every 4th frame is invisible.
+  function drift(from, every, t) {
+    const tt = t * .00004;
+    for (let i = from; i < N; i += every) {
+      const x = fx[i], y = fy[i];
+      const da = 1.4 * Math.sin(x * .0042 + tt * 900) + 1.1 * Math.cos(y * .0051 - tt * 700) + .6 * Math.sin((x + y) * .002 + tt * 400);
+      dvx[i] = .14 * Math.cos(da); dvy[i] = .14 * Math.sin(da);
+    }
+  }
+
+  const hyp = (a, b) => Math.sqrt(a * a + b * b);
+  // wrap an angle difference into (-pi/2, pi/2]: a filing has no head or tail
+  const wrap = d => { d = (d + Math.PI / 2) % Math.PI; if (d < 0) d += Math.PI; return d - Math.PI / 2; };
+
+  function step(dt, t) {
+    ptr.s += ((ptr.on ? 1 : 0) - ptr.s) * Math.min(1, dt * 4);
+    const pS = 2.6 * ptr.s, Rp = W < 600 ? 110 : 150;
+    const mx = ptr.mx, my = ptr.my, px = ptr.x, py = ptr.y, reach2 = (Rp * 5) * (Rp * 5);
+    for (let k = pulses.length - 1; k >= 0; k--) if (t - pulses[k].t > 1.6) pulses.splice(k, 1);
+    drift(frame & 3, 4, t);
+    for (let i = 0; i < N; i++) {
+      const x = fx[i], y = fy[i];
+      let vx = dvx[i] + bvx[i], vy = dvy[i] + bvy[i], dx, dy, d, w;
+      // the pointer: a small bar magnet oriented along its motion (dipole field); past 5 radii it adds under 1%
+      dx = x - px; dy = y - py;
+      if (pS > .01 && dx * dx + dy * dy < reach2) {
+        d = hyp(dx, dy) + 1e-3;
+        const rx = dx / d, ry = dy / d, dot = mx * rx + my * ry;
+        const q = d / Rp; w = pS / (1 + q * q * q);
+        vx += (3 * dot * rx - mx) * w; vy += (3 * dot * ry - my) * w;
+      }
+      for (let k = 0; k < pulses.length; k++) {
+        const p = pulses[k], age = t - p.t, r = age * 950;
+        dx = x - p.x; dy = y - p.y; d = hyp(dx, dy) + 1e-3;
+        const band = 1 - Math.abs(d - r) / 70;
+        if (band > 0) { w = 3.2 * band * Math.max(0, 1 - age / 1.4); vx += dx / d * w; vy += dy / d * w; }
+      }
+      const mag = Math.min(1.6, hyp(vx, vy));
+      const k = 30 + 160 * mag, c = 2 * Math.sqrt(k) * .32; // underdamped: a little settling wobble
+      const diff = wrap(Math.atan2(vy, vx) - fa[i]);
+      fw[i] += (k * diff - c * fw[i]) * dt;
+      fa[i] += fw[i] * dt;
+      fmag[i] = mag;
+    }
+  }
+
+  let fmag = new Float32Array(0);
+  const BUCKETS = 5;
+  const STYLES = [];
+  for (let b = 0; b < BUCKETS; b++) {
+    const al = (b + .5) / BUCKETS;
+    STYLES[b] = `rgba(32,34,40,${(al * .78).toFixed(3)})`;
+    STYLES[b + BUCKETS] = `rgba(36,64,208,${(al * .9).toFixed(3)})`;
+  }
+  let lists = [], counts = new Int32Array(BUCKETS * 2);
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (lists.length !== BUCKETS * 2 || lists[0].length < N) lists = STYLES.map(() => new Int32Array(N));
+    counts.fill(0);
+    for (let i = 0; i < N; i++) {
+      const m = Math.min(1, fmag[i] / 1.1);
+      const b = Math.min(BUCKETS - 1, (fbase[i] * (.28 + .72 * m) * BUCKETS) | 0) + fnear[i];
+      lists[b][counts[b]++] = i;
+    }
+    const lv = LEVELS[level];
+    if (lv.rects) {
+      const lw = W < 600 ? 1.25 : 1.4;
+      for (let b = 0; b < BUCKETS * 2; b++) {
+        if (!counts[b]) continue;
+        ctx.fillStyle = STYLES[b];
+        const L = lists[b];
+        for (let j = 0; j < counts[b]; j++) {
+          const i = L[j], len = 3.2 + 4.2 * Math.min(1, fmag[i] / 1.1);
+          const c = Math.cos(fa[i]) * dpr, sn = Math.sin(fa[i]) * dpr;
+          ctx.setTransform(c, sn, -sn, c, fx[i] * dpr, fy[i] * dpr);
+          ctx.fillRect(-len, -lw / 2, len * 2, lw);
+        }
+      }
+      return;
+    }
+    // the same rotated rects as one path of quads per colour, filled once: no per-filing transform or draw call
+    const hw = (W < 600 ? 1.25 : 1.4) / 2 * dpr, grow = Math.sqrt(LEVELS[level].gap) * dpr;  // sparser levels draw slightly longer filings
+    for (let b = 0; b < BUCKETS * 2; b++) {
+      if (!counts[b]) continue;
+      const L = lists[b];
+      ctx.beginPath();
+      for (let j = 0; j < counts[b]; j++) {
+        const i = L[j], len = (3.2 + 4.2 * Math.min(1, fmag[i] / 1.1)) * grow;
+        const c = Math.cos(fa[i]), sn = Math.sin(fa[i]);
+        const x = fx[i] * dpr, y = fy[i] * dpr, ax = c * len, ay = sn * len, nx = -sn * hw, ny = c * hw;
+        ctx.moveTo(x - ax + nx, y - ay + ny); ctx.lineTo(x + ax + nx, y + ay + ny);
+        ctx.lineTo(x + ax - nx, y + ay - ny); ctx.lineTo(x - ax - nx, y - ay - ny);
+      }
+      ctx.fillStyle = STYLES[b];
+      ctx.fill();
+    }
+  }
+
+  // Frames are judged in windows of 60. A window with more than half its frames slow steps down at once;
+  // one with 2 or more slow frames steps down only if the window before it was slow too (one hiccup is not enough).
+  // The first 20 frames after a start or rebuild are a warm-up and not judged.
+  let slowWindows = 0;
+  function adapt(ms) {
+    if (++seen <= 20) return;
+    if (ms > SLOW_MS) slowCount++;
+    if ((seen - 20) % WINDOW) return;
+    slowWindows = slowCount > SLOW_MAX ? slowWindows + 1 : 0;
+    const step = slowCount > WINDOW / 2 || slowWindows === 2;
+    slowCount = 0;
+    if (step && level < LEVELS.length - 1) { level++; slowWindows = 0; seen = 0; layout(); }
+  }
+
+  function tick(now) {
+    raf = 0;
+    if (!visible) return;
+    // 5 s after the last pointer move only the faint drift is left: stop, so nothing moves on its own for long
+    if (now - ptr.lastMove > 5000 && !pulses.length) return;
+    const t = now / 1000;
+    if (last) adapt((t - last) * 1000);
+    const dt = Math.min(1 / 30, last ? t - last : 1 / 60);
+    last = t; frame++;
+    step(dt, t);
+    draw();
+    raf = requestAnimationFrame(tick);
+  }
+  const start = () => { if (!raf && visible && !reduce.matches) { last = 0; seen = 0; slowCount = 0; slowWindows = 0; raf = requestAnimationFrame(tick); } };
+
+  function still() {
+    // reduced motion: the settled field, drawn once
+    for (let i = 0; i < N; i++) fw[i] = 0;
+    for (let s = 0; s < 120; s++) step(1 / 60, 0);
+    for (let i = 0; i < N; i++) fw[i] = 0;
+    draw();
+  }
+
+  function init() {
+    layout();
+    if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; still(); } else { ptr.lastMove = performance.now(); step(1 / 60, ptr.lastMove / 1000); draw(); start(); }
+  }
+
+  hero.addEventListener('pointermove', e => {
+    if (reduce.matches) return;
+    const r = hero.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (ptr.on) {
+      const vx = x - ptr.x, vy = y - ptr.y, v = Math.hypot(vx, vy);
+      if (v > .5) { // smooth the magnet's heading so it turns with a little lag
+        ptr.mx += (vx / v - ptr.mx) * .12; ptr.my += (vy / v - ptr.my) * .12;
+        const m = Math.hypot(ptr.mx, ptr.my) || 1; ptr.mx /= m; ptr.my /= m;
+      }
+    }
+    ptr.x = x; ptr.y = y; ptr.on = true; ptr.lastMove = performance.now();
+    start();
+  });
+  hero.addEventListener('pointerleave', () => { ptr.on = false; ptr.lastMove = performance.now(); });
+  hero.addEventListener('pointerdown', e => {
+    if (reduce.matches) return;
+    const r = hero.getBoundingClientRect();
+    pulses.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() / 1000 });
+    if (e.pointerType !== 'mouse') ptr.on = false; // a tap is a pulse, not a magnet left lying on the page
+    ptr.lastMove = performance.now();
+    start();
+  });
+  document.addEventListener('visibilitychange', () => { visible = !document.hidden; start(); });
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; start(); }).observe(hero);
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(init, 120); });
+  reduce.addEventListener('change', init);
+  document.fonts && document.fonts.ready.then(init);
+  init();
+})();
+</script>
+</body>
+</html>

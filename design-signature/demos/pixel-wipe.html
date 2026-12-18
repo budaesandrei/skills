@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: pixel wipe between pictures</title>
+  <style>
+    :root { --bg: #f2f0ea; --card: #ffffff; --text: #1c1d1f; --muted: #6c6f74; --accent: #2a5cff; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--text); font: 17px/1.5 "Segoe UI Variable Text", "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 9vh 5vw; }
+    header { display: grid; gap: 14px; max-width: 62ch; margin-bottom: 5vh; }
+    .tag { font: 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    h1 { font-size: clamp(2rem, 4.2vw, 3.6rem); line-height: 1.04; letter-spacing: -0.03em; font-weight: 600; }
+    .cases { display: grid; grid-template-columns: 200px minmax(0, 1.1fr) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+    .tabs { display: grid; align-content: start; gap: 6px; }
+    .tabs button { font: 12px/1.3 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; text-align: left; padding: 14px 16px; border: 0; border-radius: 10px; background: var(--card); color: var(--muted); cursor: pointer; }
+    .tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+    .frame { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; background: #ccc; }
+    .frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .story { background: var(--card); border-radius: 16px; padding: 28px; display: grid; align-content: space-between; gap: 24px; }
+    .story h2 { font-size: 1.4rem; line-height: 1.15; font-weight: 600; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stats b { display: block; font-size: 2.2rem; line-height: 1; letter-spacing: -0.03em; font-weight: 600; }
+    .stats span { font: 11px/1.3 var(--mono); text-transform: uppercase; color: var(--muted); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 760px) { .cases { grid-template-columns: 1fr; } .tabs { grid-auto-flow: column; overflow-x: auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="tag">Pattern demo</p>
+    <h1>Pictures change in blocks, not in a fade.</h1>
+    <p>Pick another case. The new picture arrives column by column in coarse squares, ragged at the front, with the middle rows leading and the top and bottom catching up.</p>
+  </header>
+  <section class="cases" aria-label="Customer cases">
+    <div class="tabs" role="tablist" aria-label="Cases">
+      <button role="tab" aria-selected="true" aria-controls="story" data-i="0">Glasshouse Co.</button>
+      <button role="tab" aria-selected="false" aria-controls="story" data-i="1">Lakeside Labs</button>
+      <button role="tab" aria-selected="false" aria-controls="story" data-i="2">Northfield College</button>
+    </div>
+    <div class="frame"><canvas role="img" aria-label=""></canvas></div>
+    <div class="story" id="story" role="tabpanel" aria-live="polite">
+      <h2></h2>
+      <div class="stats"><div><b></b><span>Sites covered</span></div><div><b></b><span>Hours saved a month</span></div></div>
+    </div>
+  </section>
+
+  <script>
+    const WIPE = {
+      cols: 20,               // squares across; 36 on narrow screens so squares stay small
+      colsNarrow: 36, narrowBelow: 760,
+      jitter: 0.2,            // share of the timeline used to scatter squares within a column: the ragged front
+      bow: 1,                 // how far the middle rows lead the top and bottom; fades out as the wipe ends
+      seconds: 1.5,
+      ease: [0.6, 0, 0, 1],   // cubic-bezier: slow start, quick middle, long soft landing
+    };
+    const CASES = [
+      { name: 'Glasshouse Co.', title: 'How Glasshouse Co. watches 40 sites without a night shift.', a: '40', b: '120', alt: 'A curved glass office tower against a pale blue sky.' },
+      { name: 'Lakeside Labs', title: 'Lakeside Labs moved from yearly audits to weekly proof.', a: '6', b: '64', alt: 'A low white laboratory building beside still water and trees.' },
+      { name: 'Northfield College', title: 'Northfield College mapped 5,000 devices in a term.', a: '12', b: '210', alt: 'A brick college facade with tall arched windows at sunset.' },
+    ];
+
+    // ---- placeholder pictures, drawn in code ----
+    function picture(kind, w, h) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+      const grad = (y0, y1, stops) => { const l = g.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, col]) => l.addColorStop(o, col)); return l; };
+      if (kind === 0) {
+        g.fillStyle = grad(0, h, [[0, '#b9d6f2'], [1, '#eef5fb']]); g.fillRect(0, 0, w, h);
+        g.fillStyle = '#1f5f7a'; g.beginPath(); g.ellipse(w * 0.5, h * 1.05, w * 0.42, h * 0.95, 0, Math.PI, 0); g.fill();
+        g.strokeStyle = 'rgba(200,235,255,0.55)'; g.lineWidth = Math.max(1, w / 260);
+        for (let i = 1; i < 16; i++) { const x = w * 0.08 + (i * w * 0.84) / 16; g.beginPath(); g.moveTo(x, h); g.lineTo(w * 0.5 + (x - w * 0.5) * 0.7, h * 0.12); g.stroke(); }
+        for (let j = 1; j < 14; j++) { const y = h * 0.12 + (j * h * 0.88) / 14; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+        g.fillStyle = '#2d3b44'; g.fillRect(0, h * 0.9, w, h * 0.1);
+      } else if (kind === 1) {
+        g.fillStyle = grad(0, h * 0.6, [[0, '#7fb1e3'], [1, '#e8f1f8']]); g.fillRect(0, 0, w, h);
+        g.fillStyle = '#3f7a3a'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(w * (0.05 + i * 0.12), h * 0.5, w * 0.08, 0, 7); g.fill(); }
+        g.fillStyle = '#f4f4f0'; g.fillRect(w * 0.22, h * 0.3, w * 0.56, h * 0.28);
+        g.fillStyle = '#26323a'; for (let i = 0; i < 7; i++) g.fillRect(w * (0.25 + i * 0.075), h * 0.36, w * 0.05, h * 0.16);
+        g.fillStyle = grad(h * 0.58, h, [[0, '#4d7f8f'], [1, '#1d3c48']]); g.fillRect(0, h * 0.58, w, h * 0.42);
+        g.fillStyle = 'rgba(244,244,240,0.35)'; g.fillRect(w * 0.22, h * 0.6, w * 0.56, h * 0.12);
+      } else {
+        g.fillStyle = grad(0, h, [[0, '#f5a35c'], [0.6, '#f7d08a'], [1, '#f2e3c0']]); g.fillRect(0, 0, w, h);
+        g.fillStyle = '#9a4a32'; g.fillRect(w * 0.05, h * 0.25, w * 0.9, h * 0.75);
+        g.fillStyle = '#3a2a2a';
+        for (let i = 0; i < 6; i++) { const x = w * (0.11 + i * 0.14), ww = w * 0.08; g.fillRect(x, h * 0.45, ww, h * 0.35); g.beginPath(); g.arc(x + ww / 2, h * 0.45, ww / 2, Math.PI, 0); g.fill(); }
+        g.fillStyle = '#6e3322'; g.fillRect(w * 0.05, h * 0.25, w * 0.9, h * 0.05);
+        g.fillStyle = '#5b6b3a'; g.fillRect(0, h * 0.88, w, h * 0.12);
+      }
+      return c;
+    }
+
+    // cubic-bezier easing (x to y) by bisection: small, and exact enough for 90 frames
+    function bezier([x1, y1, x2, y2]) {
+      const f = (t, a, b) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+      return (x) => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (f(m, x1, x2) < x) lo = m; else hi = m; } return f((lo + hi) / 2, y1, y2); };
+    }
+    const ease = bezier(WIPE.ease);
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const canvas = document.querySelector('.frame canvas'), ctx = canvas.getContext('2d');
+    const hash = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    let pics = [], current = 0, prev = 0, start = 0, anim = 0, W, H;
+
+    function size() {
+      const r = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+      W = canvas.width = Math.round(r.width * dpr); H = canvas.height = Math.round(r.height * dpr);
+      pics = CASES.map((_, i) => picture(i, W, H));
+      ctx.drawImage(pics[current], 0, 0);
+    }
+
+    function draw(p) {
+      const cols = innerWidth < WIPE.narrowBelow ? WIPE.colsNarrow : WIPE.cols, rows = Math.max(1, Math.floor(cols / (W / H)));
+      const cw = W / cols, ch = H / rows, bow = (1 - p) * (1 - p) * WIPE.bow;
+      ctx.drawImage(pics[prev], 0, 0);
+      for (let j = 0; j < rows; j++) {
+        const v = (j + 0.5) / rows, lag = (v - 0.5) * (v - 0.5) * 4 * bow;   // top and bottom rows wait longer at first
+        for (let i = 0; i < cols; i++) {
+          const when = Math.min(((i + 1) / cols) * (1 - WIPE.jitter) + hash(i, j) * WIPE.jitter + lag, 0.999);
+          if (p < when) continue;
+          const x = Math.floor(i * cw), y = Math.floor(j * ch), w = Math.ceil((i + 1) * cw) - x, h = Math.ceil((j + 1) * ch) - y;
+          ctx.drawImage(pics[current], x, y, w, h, x, y, w, h);
+        }
+      }
+    }
+
+    function frame(now) {
+      const t = Math.min(1, (now - start) / (WIPE.seconds * 1000));
+      draw(ease(t));
+      anim = t < 1 ? requestAnimationFrame(frame) : 0;
+      if (!anim) ctx.drawImage(pics[current], 0, 0);
+    }
+
+    function show(i) {
+      if (i === current) return;
+      cancelAnimationFrame(anim);
+      prev = current; current = i;
+      // Reduced motion: swap at once.
+      if (still.matches) ctx.drawImage(pics[current], 0, 0); else { start = performance.now(); anim = requestAnimationFrame(frame); }
+      text();
+    }
+    function text() {
+      const c = CASES[current];
+      document.querySelector('.story h2').textContent = c.title;
+      const [a, b] = document.querySelectorAll('.stats b'); a.textContent = c.a; b.textContent = c.b;
+      canvas.setAttribute('aria-label', c.alt);
+      document.querySelectorAll('[role=tab]').forEach((t) => t.setAttribute('aria-selected', String(+t.dataset.i === current)));
+    }
+
+    const tabs = [...document.querySelectorAll('[role=tab]')];
+    tabs.forEach((t) => {
+      t.tabIndex = +t.dataset.i === 0 ? 0 : -1;
+      t.addEventListener('click', () => show(+t.dataset.i));
+      t.addEventListener('keydown', (e) => {   // arrow keys move between tabs, as tabs should
+        const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
+        e.preventDefault(); const n = tabs[(+t.dataset.i + d + tabs.length) % tabs.length];
+        tabs.forEach((x) => (x.tabIndex = x === n ? 0 : -1)); n.focus(); show(+n.dataset.i);
+      });
+    });
+    new ResizeObserver(size).observe(canvas);
+    text();
+  </script>
+</body>
+</html>

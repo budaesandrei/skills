@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: gauge with a restless needle</title>
+  <style>
+    :root { --bg: #0d3b30; --ink: #f3efe3; --soft: #a9c4b8; --face: #f8f6ef; --dial-ink: #1c1d1a; --needle: #e0441f; --good: #2e9b5a; --bad: #d1372a; }
+    * { box-sizing: border-box; margin: 0; }
+    body { min-height: 100svh; background: radial-gradient(120% 80% at 30% 0%, #14513f, var(--bg) 60%); color: var(--ink); font: 16px/1.45 "Segoe UI Variable Text", "Avenir Next", sans-serif; padding: clamp(20px, 4vw, 56px); }
+    main { max-width: 1120px; margin: auto; }
+    h1 { font: 600 clamp(1.8rem, 3.6vw, 2.8rem)/1.05 Bahnschrift, "DIN Alternate", sans-serif; letter-spacing: -.01em; }
+    .intro { color: var(--soft); max-width: 60ch; margin-top: 10px; }
+    .panel { display: grid; grid-template-columns: 1.6fr 1fr; gap: 24px 48px; align-items: center; margin-top: 36px; }
+    .side { display: grid; gap: 28px; }
+    figure { display: grid; justify-items: center; gap: 10px; }
+    figcaption { text-align: center; font-size: .95rem; }
+    figcaption b { display: block; font: 600 1.05rem Bahnschrift, "DIN Alternate", sans-serif; letter-spacing: .02em; }
+    figcaption span { color: var(--soft); font-variant-numeric: tabular-nums; }
+    .dial { all: unset; cursor: pointer; display: block; width: min(100%, 440px); aspect-ratio: 1; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+    .side .dial { width: min(100%, 230px); }
+    .dial:focus-visible { outline: 3px solid #fff; outline-offset: 6px; }
+    .dial svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .tick { stroke: var(--dial-ink); stroke-linecap: butt; }
+    .num { fill: var(--dial-ink); font: 600 13px Bahnschrift, "DIN Alternate", sans-serif; text-anchor: middle; dominant-baseline: middle; }
+    .unit { fill: #6d6c64; font: 600 8px "Segoe UI", sans-serif; letter-spacing: .18em; text-anchor: middle; }
+    .read { fill: var(--dial-ink); font: 600 22px Bahnschrift, "DIN Alternate", sans-serif; text-anchor: middle; font-variant-numeric: tabular-nums; }
+    .range { fill: none; stroke: var(--dial-ink); stroke-opacity: .32; stroke-width: 5; transition: opacity .4s; }
+    .stale .range { opacity: 0; }
+    .stale .needle-g { opacity: .45; }
+    .stale .face { fill: #e4e2da; }
+    .lost { fill: var(--bad); font: 700 8px "Segoe UI", sans-serif; letter-spacing: .12em; text-anchor: middle; visibility: hidden; }
+    .stale .lost { visibility: visible; }
+    .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 40px; padding-top: 24px; border-top: 1px solid #ffffff22; }
+    button.b { font: inherit; font-weight: 600; min-height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: #ffffff18; color: var(--ink); cursor: pointer; }
+    button.b.main { background: var(--ink); color: var(--bg); }
+    button.b:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+    .seg { display: flex; border-radius: 8px; overflow: hidden; background: #ffffff18; }
+    .seg button { border-radius: 0; background: none; }
+    .seg button[aria-pressed="true"] { background: #f3efe3; color: var(--bg); }
+    .label { color: var(--soft); font-size: .9rem; margin-right: 4px; }
+    .note { color: var(--soft); font-size: .92rem; margin-top: 16px; max-width: 70ch; }
+    @media (max-width: 760px) { .panel { grid-template-columns: minmax(0, 1fr); } .side { grid-template-columns: 1fr 1fr; gap: 16px; } }
+    @media (prefers-reduced-motion: reduce) { #pause { display: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Espresso machine, group one</h1>
+    <p class="intro">The needles never sit dead still, as on a real machine. Each one wobbles only as much as its readings have really been varying, so a calm needle means a calm pump. The grey arc shows the range of the last minute.</p>
+    <div class="panel">
+      <div id="g-brew"></div>
+      <div class="side"><div id="g-boiler"></div><div id="g-temp"></div></div>
+    </div>
+    <div class="tools">
+      <span class="label" id="pump-l">Pump</span>
+      <div class="seg" role="group" aria-labelledby="pump-l">
+        <button class="b" data-noise="0.015" aria-pressed="false">Steady</button><button class="b" data-noise="0.05" aria-pressed="true">Normal</button><button class="b" data-noise="0.16" aria-pressed="false">Worn</button>
+      </div>
+      <button class="b main" id="shot">Pull a shot</button>
+      <button class="b" id="unplug">Unplug the sensors</button>
+      <button class="b" id="pause">Pause needles</button>
+    </div>
+    <p class="note">Press a dial to tap the glass: the needle jumps, then settles back on the same reading.</p>
+  </main>
+  <script>
+    const WOBBLE = {
+      floor: 0.35,   // degrees of wobble when the reading has not moved at all: under half the smallest tick
+      ceiling: 7,    // degrees, however rough the data
+      periods: [2.3, 3.7, 1.15],  // seconds; mixed so the loop never visibly repeats
+      window: 60,    // readings (one a second) shown as the grey arc
+      spread: 10,    // latest readings whose scatter sets the wobble
+    };
+    const SPRING = { stiffness: 60, damping: 9 };   // per second; a little overshoot on real changes
+    const SWEEP = 270;
+
+    const GAUGES = [
+      { id: 'brew', name: 'Brew pressure', unit: 'bar', min: 0, max: 12, major: 1, minor: .25, digits: 1, good: [8.5, 9.5], bad: [11, 12], value: 9.1, labelEvery: 1 },
+      { id: 'boiler', name: 'Steam boiler', unit: 'bar', min: 0, max: 2.5, major: .5, minor: .1, digits: 2, good: [1.1, 1.3], bad: [1.9, 2.5], value: 1.2, labelEvery: .5, noise: .4 },
+      { id: 'temp', name: 'Water', unit: '°C', min: 80, max: 100, major: 5, minor: 1, digits: 1, good: [92, 95], bad: [97, 100], value: 93.4, labelEvery: 5, noise: 6 },
+    ];
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = (tag, a = {}, text) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (text !== undefined) n.textContent = text; return n; };
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const C = 100, R = 84;
+    const polar = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+    const arc = (a0, a1, r) => { const [x0, y0] = polar(a0, r), [x1, y1] = polar(a1, r); return `M${x0},${y0}A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1}`; };
+    let noise = 0.05, paused = false, unplugged = false, shotUntil = 0;
+
+    function build(g) {
+      const deg = g.deg = (v) => -SWEEP / 2 + (Math.max(g.min, Math.min(g.max, v)) - g.min) / (g.max - g.min) * SWEEP;
+      const fig = document.createElement('figure'), btn = document.createElement('button'), cap = document.createElement('figcaption');
+      btn.className = 'dial';
+      const s = svg('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' });
+      const defs = svg('defs');
+      defs.innerHTML = `<linearGradient id="bezel-${g.id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f4f0"/><stop offset=".45" stop-color="#9aa19c"/><stop offset=".55" stop-color="#6f7772"/><stop offset="1" stop-color="#d9dcd6"/></linearGradient>
+        <radialGradient id="glass-${g.id}" cx=".3" cy=".2" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        <filter id="sh-${g.id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter>`;
+      s.append(defs,
+        svg('circle', { cx: C, cy: C, r: 99, fill: `url(#bezel-${g.id})` }),
+        svg('circle', { cx: C, cy: C, r: 93, fill: '#2a2c28' }),
+        svg('circle', { class: 'face', cx: C, cy: C, r: 91, fill: 'var(--face)' }));
+      s.append(svg('path', { d: arc(deg(g.good[0]), deg(g.good[1]), R - 3), stroke: 'var(--good)', 'stroke-width': 6, fill: 'none' }));
+      s.append(svg('path', { d: arc(deg(g.bad[0]), deg(g.bad[1]), R - 3), stroke: 'var(--bad)', 'stroke-width': 6, fill: 'none' }));
+      g.range = s.appendChild(svg('path', { class: 'range' }));
+      const steps = Math.round((g.max - g.min) / g.minor);
+      for (let i = 0; i <= steps; i++) {
+        const v = g.min + i * g.minor, major = Math.abs(v / g.major - Math.round(v / g.major)) < 1e-6, a = deg(v);
+        const [x0, y0] = polar(a, R), [x1, y1] = polar(a, R - (major ? 11 : 5));
+        s.append(svg('line', { class: 'tick', x1: x0, y1: y0, x2: x1, y2: y1, 'stroke-width': major ? 1.8 : .8 }));
+        if (Math.abs(v / g.labelEvery - Math.round(v / g.labelEvery)) < 1e-6) { const [tx, ty] = polar(a, R - 21); s.append(svg('text', { class: 'num', x: tx, y: ty }, +v.toFixed(2))); }
+      }
+      s.append(svg('text', { class: 'unit', x: C, y: C - 30 }, g.unit.toUpperCase()));
+      g.text = s.appendChild(svg('text', { class: 'read', x: C, y: C + 52 }));
+      s.append(svg('text', { class: 'lost', x: C, y: C + 66 }, 'NO SIGNAL'));
+      const needle = 'M -2.6 14 L -0.9 -78 L 0 -82 L 0.9 -78 L 2.6 14 Z M -6 14 h 12 v 12 a 6 6 0 0 1 -12 0 Z';
+      const ng = svg('g', { class: 'needle-g' });
+      g.shadow = ng.appendChild(svg('path', { d: needle, fill: '#000', opacity: .28, filter: `url(#sh-${g.id})` }));
+      g.needle = ng.appendChild(svg('path', { d: needle, fill: 'var(--needle)' }));
+      s.append(ng, svg('circle', { cx: C, cy: C, r: 7, fill: '#2a2c28' }), svg('circle', { cx: C - 1.5, cy: C - 1.5, r: 2.2, fill: '#ffffff55' }));
+      s.append(svg('circle', { cx: C, cy: C, r: 91, fill: `url(#glass-${g.id})`, 'pointer-events': 'none' }));
+      btn.append(s);
+      const b = document.createElement('b'); b.textContent = g.name; g.cap = document.createElement('span');
+      cap.append(b, g.cap); fig.append(btn, cap);
+      document.getElementById('g-' + g.id).append(fig);
+      g.el = fig; g.btn = btn;
+      Object.assign(g, { shown: g.value, vel: 0, readings: Array(WOBBLE.window).fill(g.value), phase: Math.random() * 10, target: g.value, visible: true });
+      btn.onclick = () => { if (unplugged) return; g.vel += (g.max - g.min) * (still.matches ? 0 : 1.4) * (Math.random() < .5 ? -1 : 1); wake(); };
+      new IntersectionObserver(([e]) => { g.visible = e.isIntersecting; wake(); }).observe(btn);
+    }
+
+    function label(g) {   // the printed number moves only when the reading does
+      const v = g.readings[g.readings.length - 1], lo = Math.min(...g.readings), hi = Math.max(...g.readings);
+      const t = v.toFixed(g.digits);
+      if (g.text.textContent !== t) g.text.textContent = t;
+      g.cap.textContent = unplugged ? 'No reading since the sensors were unplugged' : `Last minute ${lo.toFixed(g.digits)} to ${hi.toFixed(g.digits)} ${g.unit}`;
+      g.btn.setAttribute('aria-label', `${g.name} ${t} ${g.unit}${unplugged ? ', no signal' : `, ranging ${lo.toFixed(g.digits)} to ${hi.toFixed(g.digits)} over the last minute`}. Press to tap the glass.`);
+      g.range.setAttribute('d', hi - lo > 1e-9 ? arc(g.deg(lo), g.deg(hi) + .01, R + 3.5) : '');
+    }
+
+    /* the sensors: one reading a second, ten a second while a shot is being pulled */
+    function sample(g, now) {
+      if (unplugged) return;
+      let target = g.value;
+      if (g.id === 'brew' && now < shotUntil) { const t = 1 - (shotUntil - now) / 9000; target = t < .12 ? 0 : t < .35 ? 3 : 9.1; }
+      const scale = (g.noise || 1) * (g.id === 'brew' ? noise : .05);   // the pump setting only touches brew pressure
+      const r = target + (Math.random() + Math.random() + Math.random() - 1.5) * scale * 1.6;
+      g.target = r; g.readings.push(r); if (g.readings.length > WOBBLE.window) g.readings.shift();
+      label(g);
+    }
+
+    function spread(g) {   // standard deviation of the latest readings: how restless the data really is
+      const r = g.readings.slice(-WOBBLE.spread), m = r.reduce((a, b) => a + b) / r.length;
+      return Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length);
+    }
+    let frame = 0, last = 0;
+    function tick(now) {
+      frame = 0;
+      const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+      const t = now / 1000, moving = !paused && !still.matches;
+      let busy = false;
+      for (const g of GAUGES) {
+        if (still.matches) { g.shown = g.target; g.vel = 0; }
+        else {   // spring towards the latest reading
+          const acc = SPRING.stiffness * (g.target - g.shown) - SPRING.damping * g.vel;
+          g.vel += acc * dt; g.shown += g.vel * dt;
+          if (Math.abs(g.vel) > 1e-3 || Math.abs(g.target - g.shown) > 1e-3) busy = true;
+        }
+        let wob = 0;
+        if (moving && !unplugged) {
+          const amp = Math.min(WOBBLE.ceiling, Math.max(WOBBLE.floor, spread(g) * 1.5 * SWEEP / (g.max - g.min)));
+          const [p1, p2, p3] = WOBBLE.periods, k = t + g.phase;
+          wob = amp * (.55 * Math.sin(k * 2 * Math.PI / p1) + .3 * Math.sin(k * 2 * Math.PI / p2 + 1) + .15 * Math.sin(k * 2 * Math.PI / p3 + 2));
+        }
+        let a = g.deg(g.shown) + wob;
+        for (const v of [...g.good, ...g.bad]) {   // the wobble never carries the needle over a mark the reading has not crossed
+          const L = g.deg(v), base = g.deg(g.shown);
+          if (base < L && a > L) a = L - .2; else if (base > L && a < L) a = L + .2;
+        }
+        g.needle.setAttribute('transform', `translate(${C} ${C}) rotate(${a.toFixed(2)})`);
+        g.shadow.setAttribute('transform', `translate(${C + 2.2} ${C + 3.4}) rotate(${a.toFixed(2)})`);
+      }
+      if ((moving && !unplugged) || busy) if (GAUGES.some((g) => g.visible) && !document.hidden) frame = requestAnimationFrame(tick);
+    }
+    function wake() { if (!frame) { last = 0; frame = requestAnimationFrame(tick); } }
+
+    GAUGES.forEach(build);
+    GAUGES.forEach((g) => { for (let i = 0; i < WOBBLE.window; i++) sample(g, 0); g.shown = g.target; });
+    setInterval(() => { const now = performance.now(); GAUGES.forEach((g) => sample(g, now)); wake(); }, 1000);
+    setInterval(() => { const now = performance.now(); if (now < shotUntil) { sample(GAUGES[0], now); wake(); } }, 100);
+    wake();
+
+    document.querySelectorAll('[data-noise]').forEach((b) => b.onclick = () => {
+      noise = +b.dataset.noise;
+      document.querySelectorAll('[data-noise]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+    });
+    const shot = document.getElementById('shot');
+    shot.onclick = () => { if (unplugged) return; shotUntil = performance.now() + 9000; shot.disabled = true; shot.textContent = 'Pulling…'; setTimeout(() => { shot.disabled = false; shot.textContent = 'Pull a shot'; }, 9000); wake(); };
+    const unplug = document.getElementById('unplug');
+    unplug.onclick = () => {
+      unplugged = !unplugged;
+      unplug.textContent = unplugged ? 'Plug the sensors back in' : 'Unplug the sensors';
+      document.body.classList.toggle('stale', unplugged);
+      GAUGES.forEach(label); wake();
+    };
+    const pause = document.getElementById('pause');
+    pause.onclick = () => { paused = !paused; pause.textContent = paused ? 'Run needles' : 'Pause needles'; wake(); };
+    document.addEventListener('visibilitychange', wake);
+    still.addEventListener('change', wake);
+  </script>
+</body>
+</html>

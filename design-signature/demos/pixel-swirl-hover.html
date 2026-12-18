@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: pixel swirl on card hover</title>
+  <style>
+    :root { --bg: #0d1418; --card: #15222a; --text: #e9f1ee; --muted: #8ea39c; --accent: #7cf0b0; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--text); font: 17px/1.5 "Segoe UI Variable Text", "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 9vh 5vw; }
+    header { display: grid; gap: 14px; max-width: 62ch; margin-bottom: 6vh; }
+    .tag { font: 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    h1 { font-size: clamp(2rem, 4.2vw, 3.6rem); line-height: 1.04; letter-spacing: -0.03em; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .card { position: relative; display: grid; align-content: space-between; min-height: 260px; padding: 24px; border-radius: 18px; overflow: hidden; background: var(--card); color: inherit; text-decoration: none; isolation: isolate; }
+    .card canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; opacity: 0; transition: opacity 0.4s; z-index: -1; }
+    .card.on canvas { opacity: 1; transition-duration: 0.15s; }
+    .card h2 { font-size: 1.5rem; line-height: 1.1; font-weight: 550; letter-spacing: -0.01em; color: var(--muted); transition: color 0.3s; }
+    .card p { font-size: 0.9rem; color: var(--muted); max-height: 0; opacity: 0; transition: max-height 0.4s, opacity 0.3s; }
+    .card.on h2 { color: var(--accent); }
+    .card.on p { max-height: 6em; opacity: 1; color: var(--text); }
+    .icon { width: 40px; height: 40px; border: 2px solid var(--accent); border-radius: 8px; display: grid; place-items: center; font: 700 16px var(--mono); color: var(--accent); }
+    .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (hover: none) { .card p { max-height: 6em; opacity: 1; } }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="tag">Pattern demo</p>
+    <h1>Each card wakes with a low-resolution swirl.</h1>
+    <p>Hover or tab to a card. A spiral of coarse pixels turns behind it and a brighter ring rolls outward once, over two seconds. It is meant to look cheap, like an old screen, not smooth.</p>
+  </header>
+  <nav class="grid" aria-label="Services">
+    <a class="card" href="#"><span class="icon" aria-hidden="true">01</span><div><h2>Surface mapping</h2><p>Every address, host and service you expose, kept current.</p></div></a>
+    <a class="card" href="#"><span class="icon" aria-hidden="true">02</span><div><h2>Proof testing</h2><p>Checks that show whether a weakness can really be used.</p></div></a>
+    <a class="card" href="#"><span class="icon" aria-hidden="true">03</span><div><h2>Fix tracking</h2><p>From the first report to the retest that closes it.</p></div></a>
+    <a class="card" href="#"><span class="icon" aria-hidden="true">04</span><div><h2>Risk ranking</h2><p>What to fix first, by how exposed it is, not by a score alone.</p></div></a>
+    <a class="card" href="#"><span class="icon" aria-hidden="true">05</span><div><h2>Reporting</h2><p>Plain evidence for auditors and boards, generated as you go.</p></div></a>
+    <a class="card" href="#"><span class="icon" aria-hidden="true">06</span><div><h2>Exposure watch</h2><p>Alerts when something new appears on the outside.</p></div></a>
+  </nav>
+
+  <script>
+    const SWIRL = {
+      rows: 20,               // pixel rows across the card height
+      twist: 6,               // turns of the arms from centre to edge, times pi
+      spin: 1.4,              // radians per second
+      armWidth: 0.3,
+      base: 0.15,             // brightness of the arms when no ring passes
+      pulseSeconds: 2,        // the ring that rolls outward on each entry
+      pulseGain: 2.5,
+      zoomFrom: 0.1, zoomTo: 0.3, zoomSeconds: 5,   // the swirl slowly pulls back while hovered
+      centre: [0.1, 0.15],    // offset of the swirl's eye from the card centre
+      levels: 7,              // brightness steps; few steps look like an old display
+      strength: 0.5,          // the brightest pixel goes only half way to the accent, so the text on top stays readable
+      colours: ['#15222a', '#7cf0b0'],   // card background to accent
+    };
+
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const [c0, c1] = SWIRL.colours.map(hex);
+    const active = new Set();
+    let running = false;
+
+    function setup(card) {
+      const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true'); card.prepend(canvas);
+      const st = { card, canvas, ctx: canvas.getContext('2d'), since: 0, until: 0 };
+      const size = () => {
+        const r = card.getBoundingClientRect(); st.rows = SWIRL.rows; st.cols = Math.max(4, Math.round((SWIRL.rows * r.width) / r.height));
+        canvas.width = st.cols; canvas.height = st.rows; st.img = st.ctx.createImageData(st.cols, st.rows); st.aspect = r.width / r.height;
+      };
+      size(); new ResizeObserver(size).observe(card);
+      const on = () => { card.classList.add('on'); st.since = performance.now() / 1000; st.until = Infinity; active.add(st); start(); };
+      const off = () => { card.classList.remove('on'); st.until = performance.now() / 1000 + 0.45; start(); };   // keep drawing while it fades out
+      card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') on(); });
+      card.addEventListener('pointerleave', off);
+      card.addEventListener('focus', on); card.addEventListener('blur', off);
+    }
+
+    function draw(st, now) {
+      const t = still.matches ? 0 : now - st.since, d = st.img.data;
+      const zoom = still.matches ? SWIRL.zoomTo : SWIRL.zoomFrom + (SWIRL.zoomTo - SWIRL.zoomFrom) * (1 - Math.pow(2, (-10 * t) / SWIRL.zoomSeconds));
+      const phase = Math.min(1, t / SWIRL.pulseSeconds), wave = still.matches ? 0 : Math.sin(phase * Math.PI);
+      const spinT = still.matches ? 0 : now * SWIRL.spin;
+      for (let j = 0, p = 0; j < st.rows; j++) for (let i = 0; i < st.cols; i++, p += 4) {
+        let x = ((2 * (i + 0.5)) / st.cols - 1) * st.aspect * zoom - SWIRL.centre[0];
+        let y = (1 - (2 * (j + 0.5)) / st.rows) * zoom - SWIRL.centre[1];
+        const r = Math.hypot(x, y), a = r * Math.PI * SWIRL.twist - spinT;
+        const rx = x * Math.cos(a) - y * Math.sin(a);   // rotate by an angle that grows with radius: a spiral
+        const w = SWIRL.armWidth, s1 = Math.min(1, Math.max(0, (rx + w) / w)), s2 = Math.min(1, Math.max(0, (w - rx) / w));
+        const arm = s1 * s1 * (3 - 2 * s1) * s2 * s2 * (3 - 2 * s2);
+        const ring = Math.abs(1 / (Math.sin(r * r * 2 - t * 0.91) * 6)) * 0.4 * wave;   // bright where the sine crosses zero: a travelling ring
+        let v = Math.min(1, arm * (SWIRL.base + ring * SWIRL.pulseGain));
+        v = (Math.round(v * (SWIRL.levels - 1)) / (SWIRL.levels - 1)) * SWIRL.strength;
+        d[p] = c0[0] + (c1[0] - c0[0]) * v; d[p + 1] = c0[1] + (c1[1] - c0[1]) * v; d[p + 2] = c0[2] + (c1[2] - c0[2]) * v; d[p + 3] = 255;
+      }
+      st.ctx.putImageData(st.img, 0, 0);
+    }
+
+    function frame(ms) {
+      const now = ms / 1000;
+      for (const st of active) { draw(st, now); if (now > st.until) active.delete(st); }
+      // Reduced motion: one still frame per hover, no loop.
+      if (active.size && !still.matches) requestAnimationFrame(frame); else running = false;
+    }
+    function start() { if (!running) { running = true; requestAnimationFrame(frame); } }
+
+    document.querySelectorAll('.card').forEach(setup);
+    document.querySelectorAll('.card').forEach((c) => c.addEventListener('click', (e) => e.preventDefault()));
+  </script>
+</body>
+</html>

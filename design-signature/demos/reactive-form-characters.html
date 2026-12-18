@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: form characters that react, and look away from your password</title>
+  <style>
+    :root { --ink: #2b2340; --sun: #ffc93c; --violet: #6c4fd1; --paper: #ffffff; --soft: #6d6680; --bad: #c22f3a; --ok: #1d7a49; }
+    * { box-sizing: border-box; margin: 0; }
+    [hidden] { display: none !important; }
+    body { min-height: 100svh; font: 16px/1.45 "Segoe UI Variable Text", "Avenir Next", "Helvetica Neue", sans-serif; color: var(--ink); background: var(--paper); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+    .stage { position: relative; background: var(--sun); display: flex; flex-direction: column; justify-content: space-between; padding: clamp(24px, 4vw, 48px); overflow: hidden; min-height: 100svh; }
+    .stage h1 { font: 700 clamp(2rem, 3.8vw, 3.3rem)/1 "Segoe UI Variable Display", "Avenir Next", sans-serif; letter-spacing: -.03em; max-width: 12ch; }
+    .stage p { margin-top: 12px; max-width: 34ch; }
+    .scene { width: 100%; max-width: 700px; align-self: center; margin-bottom: calc(-1 * clamp(24px, 4vw, 48px)); }
+    .scene svg { width: 100%; height: auto; display: block; overflow: visible; }
+    .motion { position: absolute; top: 16px; right: 16px; font: inherit; font-size: .85rem; font-weight: 600; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--ink); background: none; color: var(--ink); cursor: pointer; }
+
+    .side { display: grid; place-items: center; padding: clamp(24px, 5vw, 64px); }
+    form { width: min(100%, 400px); display: grid; gap: 18px; }
+    form h2 { font: 700 1.7rem/1.1 "Segoe UI Variable Display", "Avenir Next", sans-serif; letter-spacing: -.02em; }
+    .muted { color: var(--soft); }
+    label { font-weight: 600; display: block; margin-bottom: 6px; }
+    .field { position: relative; }
+    input[type=email], input[type=password], input[type=text] { width: 100%; height: 52px; padding: 0 16px; font: inherit; font-size: 1rem; color: var(--ink); border: 2px solid #d9d4e4; border-radius: 12px; background: #fff; transition: border-color .15s; }
+    input:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px #6c4fd133; }
+    input[aria-invalid=true] { border-color: var(--bad); }
+    .field input.pw { padding-right: 56px; }
+    .eye { position: absolute; right: 4px; bottom: 4px; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+    .eye:hover { background: #f1eef7; }
+    .eye svg { width: 24px; height: 24px; }
+    .eye .slash { display: none; }
+    .eye[aria-pressed=true] .slash { display: block; }
+    .eye:focus-visible, button:focus-visible, .check input:focus-visible { outline: 3px solid var(--violet); outline-offset: 2px; }
+    .msg { font-size: .9rem; margin-top: 6px; min-height: 1.3em; }
+    .msg.bad { color: var(--bad); }
+    .meter { display: flex; gap: 4px; margin-top: 8px; }
+    .meter i { flex: 1; height: 4px; border-radius: 4px; background: #e6e2ee; transition: background .2s; }
+    .check { display: flex; gap: 10px; align-items: center; font-weight: 400; }
+    .check input { width: 20px; height: 20px; accent-color: var(--violet); }
+    .submit { height: 54px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer; }
+    .submit[disabled] { opacity: .7; cursor: progress; }
+    .done { display: none; text-align: left; }
+    .done.on { display: grid; gap: 12px; }
+    .done button { justify-self: start; }
+    .hint { font-size: .85rem; }
+
+    /* ---------- characters ---------- */
+    .scene g { transform-box: view-box; transition: transform .45s cubic-bezier(.3, 1.4, .5, 1); }
+    .look { transition: transform .12s ease-out !important; }
+    .eye-g { transition: transform .09s ease-in !important; }
+    .closed .eye-g, .blink .eye-g { transform: scaleY(.12); }
+    .mouth { transition: d .25s; }
+    .zz { opacity: 0; }
+
+    /* breathing, offset per character */
+    @keyframes breathe { 50% { transform: translateY(-2px) scaleY(1.012); } }
+    .alive .body { animation: breathe 3.6s ease-in-out infinite; animation-delay: var(--d, 0s); }
+
+    /* password shown: each looks away in its own way */
+    .shown #owl .face { transform: translateX(118px); }
+    .shown #owl .back { opacity: 1; }
+    .shown #owl .head { transform: rotate(-4deg); }
+    .shown #bear .paw-l { transform: translate(24px, -112px) rotate(-18deg); }
+    .shown #bear .paw-r { transform: translate(-24px, -112px) rotate(18deg); }
+    .shown #turtle .t-head { transform: translate(-58px, 14px); }
+    .shown #cat .face { transform: translateX(-92px); }
+    .shown #cat .back { opacity: 1; }
+    .shown #cat.peek .face { transform: translateX(-46px); }
+    .shown #cat.peek .peeker { transform: none; }
+    .back { opacity: 0; transition: opacity .2s .1s; }
+
+    /* email looks wrong: puzzled tilt */
+    .puzzled #owl .head { transform: rotate(-12deg); }
+    .puzzled #bear .head { transform: rotate(9deg); }
+    .puzzled #cat .head { transform: rotate(-10deg); }
+    .puzzled #turtle .t-head { transform: rotate(14deg); }
+    .q { opacity: 0; transition: opacity .2s; }
+    .puzzled .q { opacity: 1; }
+
+    /* stronger password: they sit up */
+    [data-strength="3"] .pose, [data-strength="4"] .pose { transform: translateY(-6px); }
+
+    /* wrong: a gentle shake of the head */
+    @keyframes no { 20% { transform: rotate(-7deg); } 45% { transform: rotate(6deg); } 70% { transform: rotate(-4deg); } 100% { transform: none; } }
+    .refused .head, .refused .t-head { animation: no .7s ease-in-out; }
+
+    /* done: a hop each, eyes closed with joy */
+    @keyframes hop { 30% { transform: translateY(-34px); } 55% { transform: translateY(0); } 70% { transform: translateY(-8px); } }
+    .happy .pose { animation: hop .8s cubic-bezier(.3, .7, .4, 1) var(--d, 0s) 2; }
+
+    /* nodded off */
+    .sleep .head, .sleep .t-head { transform: rotate(7deg) translateY(4px); }
+    @keyframes z { from { opacity: 0; transform: translate(0, 0); } 30% { opacity: 1; } to { opacity: 0; transform: translate(18px, -40px); } }
+    .sleep .zz { animation: z 2.6s ease-out infinite; }
+    .sleep .zz + .zz { animation-delay: 1.3s; }
+
+    .still .scene *, .still .scene g { animation: none !important; transition: none !important; }
+
+    @media (max-width: 820px) {
+      body { grid-template-columns: minmax(0, 1fr); }
+      .stage { min-height: 0; padding-bottom: 0; }
+      body { grid-template-rows: auto 1fr; }
+      .stage p { display: none; }
+      .scene { max-width: 420px; margin-top: 8px; margin-bottom: -6px; }
+      .side { padding-top: 28px; align-items: start; }
+    }
+  </style>
+</head>
+<body>
+  <section class="stage">
+    <div>
+      <h1>Four friends keep you company.</h1>
+      <p>They watch you type, get puzzled by odd addresses, cheer up as the password gets stronger, and look away when you show it.</p>
+    </div>
+    <div class="scene" aria-hidden="true">
+      <svg viewBox="0 0 640 430">
+        <path d="M-40 400 Q320 372 680 400 V470 H-40 Z" fill="#f0b21f"/>
+
+        <!-- tortoise: pulls its head in -->
+        <g id="turtle" style="--d:.4s" transform="translate(-30 4)"><g class="pose" style="transform-origin:110px 400px"><g class="body" style="transform-origin:110px 400px">
+          <g class="t-head" style="transform-origin:170px 372px">
+            <path d="M150 384 Q160 350 186 346" stroke="#86bf78" stroke-width="22" stroke-linecap="round" fill="none"/>
+            <ellipse cx="196" cy="342" rx="26" ry="21" fill="#86bf78"/>
+            <g class="look"><g class="eye-g" style="transform-origin:204px 336px"><ellipse cx="204" cy="336" rx="4.5" ry="6" fill="#2b2340"/></g></g>
+            <path class="mouth" d="M206 352 Q213 355 219 350" stroke="#2b2340" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          </g>
+          <rect x="58" y="380" width="22" height="22" rx="9" fill="#86bf78"/><rect x="132" y="380" width="22" height="22" rx="9" fill="#86bf78"/>
+          <path d="M36 392 Q36 300 110 300 Q184 300 184 392 Z" fill="#2f8f5b"/>
+          <path d="M110 300 L110 392 M62 330 Q110 352 158 330 M46 368 Q110 382 174 368 M78 312 L84 392 M142 312 L136 392" stroke="#4fae78" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <path d="M30 392 H190" stroke="#24704a" stroke-width="8" stroke-linecap="round"/>
+        </g></g></g>
+
+        <!-- bear: covers its eyes -->
+        <g id="bear" style="--d:0s"><g class="pose" style="transform-origin:290px 400px"><g class="body" style="transform-origin:290px 400px">
+          <ellipse cx="290" cy="372" rx="88" ry="78" fill="#b5523b"/>
+          <ellipse cx="290" cy="384" rx="52" ry="50" fill="#d0785e"/>
+          <g class="head" style="transform-origin:290px 300px">
+            <circle cx="236" cy="200" r="22" fill="#b5523b"/><circle cx="236" cy="200" r="11" fill="#8a3a28"/>
+            <circle cx="344" cy="200" r="22" fill="#b5523b"/><circle cx="344" cy="200" r="11" fill="#8a3a28"/>
+            <circle cx="290" cy="250" r="66" fill="#b5523b"/>
+            <g class="look">
+              <g class="eye-g" style="transform-origin:268px 240px"><ellipse cx="268" cy="240" rx="6.5" ry="8.5" fill="#2b2340"/></g>
+              <g class="eye-g" style="transform-origin:312px 240px"><ellipse cx="312" cy="240" rx="6.5" ry="8.5" fill="#2b2340"/></g>
+            </g>
+            <ellipse cx="290" cy="276" rx="30" ry="21" fill="#e7ab92"/>
+            <ellipse cx="290" cy="266" rx="10" ry="7" fill="#2b2340"/>
+            <path class="mouth" d="M280 284 Q290 291 300 284" stroke="#2b2340" stroke-width="3" fill="none" stroke-linecap="round"/>
+            <text class="zz" x="350" y="180" font-size="22" font-weight="700" fill="#2b2340">z</text><text class="zz" x="350" y="180" font-size="16" font-weight="700" fill="#2b2340">z</text>
+          </g>
+          <ellipse class="paw-l" cx="244" cy="356" rx="22" ry="18" fill="#9c4330" style="transform-origin:244px 356px"/>
+          <ellipse class="paw-r" cx="336" cy="356" rx="22" ry="18" fill="#9c4330" style="transform-origin:336px 356px"/>
+        </g></g></g>
+
+        <!-- owl: swivels its head right round -->
+        <g id="owl" style="--d:.9s"><g class="pose" style="transform-origin:440px 400px"><g class="body" style="transform-origin:440px 400px">
+          <path d="M424 398 v8 M456 398 v8" stroke="#ff8a3d" stroke-width="8" stroke-linecap="round"/>
+          <ellipse cx="440" cy="336" rx="56" ry="66" fill="#6c4fd1"/>
+          <ellipse cx="440" cy="352" rx="36" ry="44" fill="#9a84ea"/>
+          <path d="M424 336 l6 6 6-6 M444 336 l6 6 6-6 M434 356 l6 6 6-6 M424 376 l6 6 6-6 M444 376 l6 6 6-6" stroke="#6c4fd1" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <g class="head" style="transform-origin:440px 290px">
+            <path d="M398 236 L404 204 L424 226 Z M482 236 L476 204 L456 226 Z" fill="#6c4fd1"/>
+            <circle cx="440" cy="258" r="50" fill="#6c4fd1"/>
+            <clipPath id="owl-skull"><circle cx="440" cy="258" r="50"/></clipPath>
+            <g clip-path="url(#owl-skull)">
+              <path class="back" d="M418 240 q22 -14 44 0 M412 262 q28 -12 56 0 M420 284 q20 -8 40 0" stroke="#5a3fbd" stroke-width="4" fill="none" stroke-linecap="round"/>
+              <g class="face">
+                <g class="eye-g" style="transform-origin:420px 256px"><circle cx="420" cy="256" r="20" fill="#fff" stroke="#2b2340" stroke-width="3"/><g class="look"><circle cx="420" cy="256" r="9" fill="#2b2340"/><circle cx="423" cy="252" r="2.5" fill="#fff"/></g></g>
+                <g class="eye-g" style="transform-origin:460px 256px"><circle cx="460" cy="256" r="20" fill="#fff" stroke="#2b2340" stroke-width="3"/><g class="look"><circle cx="460" cy="256" r="9" fill="#2b2340"/><circle cx="463" cy="252" r="2.5" fill="#fff"/></g></g>
+                <path d="M432 276 L448 276 L440 290 Z" fill="#ff8a3d"/>
+              </g>
+            </g>
+            <text class="q" x="478" y="204" font-size="28" font-weight="800" fill="#2b2340">?</text>
+          </g>
+        </g></g></g>
+
+        <!-- cat: turns its back, and peeks -->
+        <g id="cat" style="--d:1.5s"><g class="pose" style="transform-origin:570px 400px"><g class="body" style="transform-origin:570px 400px">
+          <path d="M610 396 Q650 380 636 330 Q628 300 646 286" stroke="#2b2340" stroke-width="14" fill="none" stroke-linecap="round"/>
+          <path d="M524 402 Q520 320 570 312 Q620 320 616 402 Z" fill="#2b2340"/>
+          <g class="head" style="transform-origin:570px 300px">
+            <path d="M530 252 L534 196 L566 226 Z M610 252 L606 196 L574 226 Z" fill="#2b2340"/>
+            <path d="M538 240 L540 214 L556 230 Z M602 240 L600 214 L584 230 Z" fill="#e88aa8"/>
+            <ellipse cx="570" cy="262" rx="46" ry="42" fill="#2b2340"/>
+            <clipPath id="cat-skull"><ellipse cx="570" cy="262" rx="46" ry="42"/></clipPath>
+            <g clip-path="url(#cat-skull)">
+              <path class="back" d="M552 248 q18 -10 36 0" stroke="#3d3456" stroke-width="5" fill="none" stroke-linecap="round"/>
+              <g class="face">
+                <g class="look">
+                  <g class="eye-g" style="transform-origin:552px 258px"><ellipse cx="552" cy="258" rx="9" ry="10" fill="#d9f26b"/><ellipse cx="553" cy="258" rx="2.8" ry="8" fill="#2b2340"/></g>
+                  <g class="eye-g peeker" style="transform-origin:588px 258px"><ellipse cx="588" cy="258" rx="9" ry="10" fill="#d9f26b"/><ellipse cx="589" cy="258" rx="2.8" ry="8" fill="#2b2340"/></g>
+                </g>
+                <path d="M565 274 h10 l-5 6 Z" fill="#e88aa8"/>
+                <path class="mouth" d="M562 284 Q570 290 578 284" stroke="#e88aa8" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                <path d="M528 276 h22 M530 286 l20 -5 M612 276 h-22 M610 286 l-20 -5" stroke="#ffffff66" stroke-width="1.5"/>
+              </g>
+            </g>
+          </g>
+        </g></g></g>
+      </svg>
+    </div>
+    <button class="motion" id="motion" aria-pressed="false">Pause animation</button>
+  </section>
+
+  <section class="side">
+    <form id="form" novalidate>
+      <div><h2>Create your account</h2><p class="muted">Two fields and you are in.</p></div>
+      <div>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" aria-describedby="email-msg" required>
+        <p class="msg" id="email-msg" aria-live="polite"></p>
+      </div>
+      <div>
+        <label for="pw">Password</label>
+        <div class="field">
+          <input id="pw" class="pw" type="password" autocomplete="new-password" aria-describedby="pw-msg" required>
+          <button type="button" class="eye" id="toggle" aria-pressed="false" aria-label="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>
+          </button>
+        </div>
+        <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <p class="msg" id="pw-msg" aria-live="polite">At least 10 characters. A few unrelated words work well.</p>
+      </div>
+      <label class="check"><input type="checkbox" checked> Keep me signed in</label>
+      <button class="submit" id="submit">Create account</button>
+      <p class="hint muted">Try an address without an @, the password "password", or leaving the page alone for half a minute.</p>
+    </form>
+    <div class="done" id="done" role="status">
+      <h2>You are in.</h2>
+      <p class="muted">The account is made (not really: this is a demo).</p>
+      <button class="submit" id="again" style="padding:0 24px">Start again</button>
+    </div>
+  </section>
+
+  <script>
+    const SETTINGS = {
+      lookReach: { turtle: 3, bear: 5, owl: 6, cat: 4 },  // px the eyes travel inside the face
+      headTilt: 5,        // degrees a head leans towards what it watches
+      blinkEvery: [2600, 6500],  // ms, random per character
+      peekEvery: [3500, 6500],   // ms between the cat's peeks while the password is shown
+      sleepAfter: 30000,  // ms without input before they nod off
+    };
+    const MOUTH = {  // [sad, flat, happy] per character
+      turtle: ['M206 354 Q213 349 219 353', 'M206 352 L219 352', 'M206 350 Q213 357 220 349'],
+      bear: ['M280 288 Q290 281 300 288', 'M281 285 L299 285', 'M278 283 Q290 296 302 283'],
+      cat: ['M562 287 Q570 281 578 287', 'M563 285 L577 285', 'M561 283 Q570 292 579 283'],
+    };
+    const COMMON = ['password', 'password1', '123456789', '1234567890', 'qwertyuiop', 'letmein123', 'iloveyou12'];
+
+    const root = document.querySelector('.scene'), svgEl = root.querySelector('svg');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const chars = ['turtle', 'bear', 'owl', 'cat'].map((id) => {
+      const el = document.getElementById(id), head = el.querySelector('.head, .t-head');
+      const box = head.getBBox();
+      const shift = id === 'turtle' ? -30 : 0;   // matches the turtle's transform
+      return { id, el, head, looks: el.querySelectorAll('.look'), cx: box.x + box.width / 2 + shift, cy: box.y + box.height / 2 };
+    });
+    const email = document.getElementById('email'), pw = document.getElementById('pw'), toggle = document.getElementById('toggle');
+    const form = document.getElementById('form'), done = document.getElementById('done'), submit = document.getElementById('submit');
+    const set = (cls, on) => root.classList.toggle(cls, on);
+
+    /* ---------- where they look ---------- */
+    let target = null, frame = 0;
+    function lookAt(x, y) { target = x === null ? null : [x, y]; if (!frame) frame = requestAnimationFrame(aim); }
+    function aim() {
+      frame = 0;
+      const r = svgEl.getBoundingClientRect(), k = 640 / r.width;
+      for (const c of chars) {
+        let dx = 0, dy = 0, tilt = 0;
+        if (target) {
+          const tx = (target[0] - r.left) * k - c.cx, ty = (target[1] - r.top) * k - c.cy, d = Math.hypot(tx, ty) || 1;
+          dx = tx / d * SETTINGS.lookReach[c.id]; dy = ty / d * SETTINGS.lookReach[c.id] * .7;
+          tilt = Math.max(-1, Math.min(1, tx / 400)) * SETTINGS.headTilt;
+        }
+        c.looks.forEach((l) => l.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`);
+        if (!root.classList.contains('puzzled') && !root.classList.contains('sleep') && !root.classList.contains('shown')) c.head.style.transform = tilt ? `rotate(${tilt.toFixed(1)}deg)` : '';
+        else c.head.style.transform = '';
+      }
+    }
+    const ctx = document.createElement('canvas').getContext('2d');
+    function caret(input) {   // screen position of the text cursor, so eyes follow the typing
+      const r = input.getBoundingClientRect(), cs = getComputedStyle(input);
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const text = input.type === 'password' ? '•'.repeat(input.value.length) : input.value;
+      const w = ctx.measureText(text.slice(0, input.selectionStart ?? text.length)).width;
+      return [Math.min(r.right - 50, r.left + parseFloat(cs.paddingLeft) + w - input.scrollLeft), r.top + r.height / 2];
+    }
+    const follow = (e) => lookAt(...caret(e.target));
+    for (const i of [email, pw]) for (const ev of ['input', 'keyup', 'click', 'focus']) i.addEventListener(ev, follow);
+    addEventListener('pointermove', (e) => { wake(); if (!form.contains(document.activeElement) || document.activeElement === submit) lookAt(e.clientX, e.clientY); }, { passive: true });
+
+    /* ---------- states ---------- */
+    email.addEventListener('focus', () => set('puzzled', false));
+    email.addEventListener('blur', () => {
+      const bad = email.value && !email.checkValidity();
+      set('puzzled', !!bad); email.setAttribute('aria-invalid', !!bad);
+      document.getElementById('email-msg').textContent = bad ? 'That does not look like an email address yet.' : '';
+      document.getElementById('email-msg').className = 'msg' + (bad ? ' bad' : '');
+      aim();
+    });
+
+    toggle.addEventListener('click', () => {
+      const show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      toggle.setAttribute('aria-pressed', show); toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      set('shown', show); aim();
+      chars.forEach((c) => c.el.classList.toggle('closed', show));
+      show ? schedulePeek() : clearTimeout(peekTimer), document.getElementById('cat').classList.remove('peek');
+    });
+    let peekTimer = 0;
+    const cat = document.getElementById('cat');
+    function schedulePeek() {   // the cat cannot resist, but is caught if you type
+      clearTimeout(peekTimer);
+      if (still.matches || paused) return;
+      peekTimer = setTimeout(() => {
+        if (!root.classList.contains('shown')) return;
+        if (root.classList.contains('sleep')) return schedulePeek();
+        cat.classList.add('peek');
+        setTimeout(() => { cat.classList.remove('peek'); schedulePeek(); }, 1100);
+      }, rand(SETTINGS.peekEvery));
+    }
+
+    function strength(v) {
+      if (!v) return 0;
+      if (COMMON.includes(v.toLowerCase())) return 1;
+      let s = v.length >= 10 ? 2 : 1;
+      if (v.length >= 14) s++;
+      if (/[^a-z]/i.test(v) || /\s/.test(v)) s++;
+      return Math.min(4, s);
+    }
+    const WORDS = ['', 'Weak', 'Fair', 'Good', 'Strong'], COLORS = ['', '#c22f3a', '#d07a12', '#4a8f2f', '#1d7a49'];
+    pw.addEventListener('input', () => {
+      if (cat.classList.contains('peek')) { cat.classList.remove('peek'); cat.classList.add('refused'); setTimeout(() => cat.classList.remove('refused'), 700); schedulePeek(); }
+      const s = strength(pw.value);
+      root.dataset.strength = s;
+      document.querySelectorAll('.meter i').forEach((m, i) => m.style.background = i < s ? COLORS[s] : '');
+      const msg = document.getElementById('pw-msg');
+      msg.className = 'msg';
+      msg.textContent = s ? `${WORDS[s]} password` + (s < 3 ? '. Longer is stronger.' : '.') : 'At least 10 characters. A few unrelated words work well.';
+      mood(s);
+    });
+    function mood(s) {   // 0-1 worried, 2 neutral, 3-4 pleased
+      const m = s === 0 ? 2 : s <= 1 ? 0 : s === 2 ? 1 : 2;
+      for (const id in MOUTH) document.querySelector(`#${id} .mouth`).setAttribute('d', MOUTH[id][m]);
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      email.dispatchEvent(new Event('blur'));
+      const s = strength(pw.value), msg = document.getElementById('pw-msg');
+      if (!email.checkValidity() || s < 2) {
+        set('refused', false); void root.offsetWidth; set('refused', true);
+        setTimeout(() => set('refused', false), 800);
+        if (s < 2) { msg.className = 'msg bad'; msg.textContent = COMMON.includes(pw.value.toLowerCase()) ? 'That one is on every list of leaked passwords. Try another.' : 'A little longer, please: at least 10 characters.'; pw.setAttribute('aria-invalid', true); }
+        (!email.checkValidity() ? email : pw).focus();
+        return;
+      }
+      pw.setAttribute('aria-invalid', false);
+      submit.disabled = true; submit.textContent = 'Creating…';
+      lookAt(...(() => { const r = submit.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })());
+      setTimeout(() => {
+        form.hidden = true; done.classList.add('on');
+        set('shown', false); chars.forEach((c) => c.el.classList.add('closed')); set('happy', true); mood(4);
+        setTimeout(() => { set('happy', false); chars.forEach((c) => c.el.classList.remove('closed')); }, 1900);
+        document.getElementById('again').focus();
+      }, 900);
+    });
+    document.getElementById('again').addEventListener('click', () => {
+      form.reset(); form.hidden = false; done.classList.remove('on'); submit.disabled = false; submit.textContent = 'Create account';
+      pw.type = 'password'; toggle.setAttribute('aria-pressed', false); root.dataset.strength = 0; mood(0);
+      pw.dispatchEvent(new Event('input')); set('puzzled', false);
+      email.focus();
+    });
+
+    /* ---------- idle life: blinking, breathing, nodding off ---------- */
+    const rand = ([a, b]) => a + Math.random() * (b - a);
+    let paused = false, sleepTimer = 0;
+    function blinkLoop(c) {
+      setTimeout(() => {
+        if (!paused && !still.matches && !document.hidden && !c.el.classList.contains('closed')) {
+          c.el.classList.add('blink'); setTimeout(() => c.el.classList.remove('blink'), 140);
+        }
+        blinkLoop(c);
+      }, rand(SETTINGS.blinkEvery));
+    }
+    chars.forEach(blinkLoop);
+    function wake() {
+      if (root.classList.contains('sleep')) { set('sleep', false); chars.forEach((c) => c.el.classList.toggle('closed', root.classList.contains('shown'))); aim(); }
+      clearTimeout(sleepTimer);
+      sleepTimer = setTimeout(() => {
+        if (paused || form.hidden || form.contains(document.activeElement) && document.activeElement !== submit) return wake();
+        set('sleep', true); chars.forEach((c) => c.el.classList.add('closed')); aim();
+      }, SETTINGS.sleepAfter);
+    }
+    addEventListener('keydown', wake); addEventListener('pointerdown', wake); wake();
+
+    const motionBtn = document.getElementById('motion');
+    function applyMotion() {
+      document.body.classList.toggle('still', paused || still.matches);
+      set('alive', !paused && !still.matches);
+      motionBtn.hidden = still.matches;
+    }
+    motionBtn.onclick = () => { paused = !paused; motionBtn.setAttribute('aria-pressed', paused); motionBtn.textContent = paused ? 'Play animation' : 'Pause animation'; applyMotion(); if (paused) set('sleep', false); };
+    still.addEventListener('change', applyMotion); applyMotion();
+    mood(0);
+  </script>
+</body>
+</html>

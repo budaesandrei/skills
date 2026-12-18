@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: ambient motion that carries meaning</title>
+  <style>
+    :root { --bg: #ffffff; --ink: #14182b; --soft: #5d6378; --rule: #e6e8ef; --blue: #2f5bea; --blue-2: #b7c6fb; --red: #e5482d; --water: #dde7fb; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--ink); font: 16px/1.45 "Segoe UI Variable Text", "Avenir Next", "Helvetica Neue", sans-serif; padding: clamp(20px, 4vw, 56px); }
+    main { max-width: 1240px; margin: auto; }
+    header.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 40px; padding-bottom: 28px; border-bottom: 2px solid var(--ink); }
+    h1 { font: 700 clamp(2.2rem, 5vw, 4rem)/.95 "Segoe UI Variable Display", "Avenir Next", sans-serif; letter-spacing: -.04em; }
+    h1 span { color: var(--blue); }
+    h2 { font-size: 1.05rem; font-weight: 700; }
+    .k { font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+    .soft { color: var(--soft); }
+    button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 2px solid var(--ink); background: none; color: var(--ink); cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0 56px; }
+    section { padding: 28px 0; }
+    .grid > section:first-child { grid-row: span 2; }
+    section + section, .grid > section:nth-child(3) { border-top: 1px solid var(--rule); }
+    .grid > section:nth-child(2) { border-top: 0; }
+    .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+    .why { font-size: .88rem; color: var(--soft); margin-top: 12px; max-width: 60ch; }
+
+    /* 1. map: one dot is one bike on its way */
+    .map { position: relative; }
+    .map svg { width: 100%; height: auto; display: block; }
+    .route { fill: none; stroke: #c9d2ea; stroke-width: 2; }
+    .stn { fill: #fff; stroke: var(--ink); stroke-width: 2; }
+    .stn-l { font-size: 12px; fill: var(--ink); font-weight: 600; }
+    @media (max-width: 480px) { .stn-l { font-size: 20px; } }
+    .moving { font: 700 clamp(2.6rem, 5vw, 3.6rem)/1 "Segoe UI Variable Display", "Avenir Next", sans-serif; letter-spacing: -.03em; }
+
+    /* 2. bars: chevrons drift the way the number is heading */
+    .bars { list-style: none; padding: 0; display: grid; gap: 10px; }
+    .bars li { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 3.4em 4.2em; align-items: center; gap: 10px; font-size: .92rem; font-variant-numeric: tabular-nums; }
+    .bar { height: 22px; position: relative; }
+    .fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: var(--blue); border-radius: 0 4px 4px 0; overflow: hidden; }
+    .flow { position: absolute; top: 0; bottom: 0; left: -24px; right: -24px; opacity: .3;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='22'%3E%3Cpath d='M3 5l5 6-5 6' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") repeat-x; }
+    .down .flow { transform: scaleX(-1); }
+    .flat .flow { display: none; }
+    .run .up .flow, .run .down .flow { animation: drift var(--t) linear infinite; }
+    .run .down .flow { animation-name: drift-back; }
+    @keyframes drift { from { transform: translateX(0); } to { transform: translateX(12px); } }
+    @keyframes drift-back { from { transform: scaleX(-1) translateX(0); } to { transform: scaleX(-1) translateX(12px); } }
+    .num { text-align: right; font-weight: 600; }
+    .chg { text-align: right; color: var(--soft); }
+
+    /* 3. docks: a tile glows when it reports, and fades as the reading ages */
+    .docks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .docks li { position: relative; aspect-ratio: 1; border-radius: 10px; background: #f3f5fa; padding: 8px; display: flex; flex-direction: column; justify-content: space-between; font-size: .72rem; line-height: 1.1; overflow: hidden; }
+    .docks li b { font: 700 1.4rem/1 "Segoe UI Variable Display", "Avenir Next", sans-serif; font-variant-numeric: tabular-nums; }
+    .docks li::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--blue); background: #2f5bea14; opacity: var(--fresh, 0); pointer-events: none; }
+    .docks li.ping::before { animation: age var(--life) linear forwards; }
+    @keyframes age { from { opacity: 1; } 10% { opacity: .75; } 40% { opacity: .3; } to { opacity: .08; } }
+    .docks li.off { background: repeating-linear-gradient(135deg, #f3f5fa 0 6px, #e4e7ef 6px 7px); color: var(--soft); }
+    .docks li.off::before { display: none; }
+    .docks li.off b::after { content: " ?"; font-size: .7em; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: .82rem; color: var(--soft); }
+    .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; background: #f3f5fa; }
+    .legend .l1 { box-shadow: inset 0 0 0 2px var(--blue); background: #2f5bea14; }
+    .legend .l3 { background: repeating-linear-gradient(135deg, #f3f5fa 0 3px, #cfd4df 3px 4px); }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } .grid > section:first-child { grid-row: auto; } .grid > section:nth-child(2) { border-top: 1px solid var(--rule); } }
+    @media (max-width: 480px) { .docks { grid-template-columns: repeat(4, minmax(0, 1fr)); } .bars li { grid-template-columns: 6em minmax(0, 1fr) 3em 3.6em; font-size: .85rem; } }
+    @media (prefers-reduced-motion: reduce) { #pause { display: none; } .docks li.ping::before { animation: none; opacity: var(--fresh, 0); } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div><p class="k">Bike share, right now</p><h1>Riverside <span>bikes</span></h1></div>
+      <button id="pause">Pause motion</button>
+    </header>
+    <div class="grid">
+      <section aria-labelledby="h-map">
+        <div class="head"><h2 id="h-map">On the move</h2><span class="k" id="live">Live</span></div>
+        <p class="moving"><span id="count">0</span> <span class="soft" style="font-size:.45em;letter-spacing:0">bikes between stations</span></p>
+        <div class="map"><svg viewBox="0 0 640 430" role="img" aria-labelledby="map-desc"><desc id="map-desc">Map of seven stations either side of the river, with the routes between them. Each moving dot is one bike on its way.</desc></svg></div>
+        <p class="why">Movement here is the data: one dot is one bike, at its real place along its trip. Nothing moves that is not moving. A ring at a station is a bike being docked.</p>
+      </section>
+      <section aria-labelledby="h-bars">
+        <div class="head"><h2 id="h-bars">Trips started this week</h2><span class="k">vs last week</span></div>
+        <ul class="bars" id="bars"></ul>
+        <p class="why">The bar is this week's count and never moves. The chevrons inside drift the way the count is heading, faster for a bigger change, and stand still when it is flat. With motion off, their direction still shows.</p>
+      </section>
+      <section aria-labelledby="h-docks">
+        <div class="head"><h2 id="h-docks">Bikes at each dock</h2><span class="k" id="clock"></span></div>
+        <ul class="docks" id="docks"></ul>
+        <div class="legend"><span><i class="l1"></i>Just reported</span><span><i></i>Reported earlier</span><span><i class="l3"></i>Silent for 5 minutes: number may be wrong</span></div>
+        <p class="why">A tile lights when its dock reports and dims as the reading gets older. Motion here is freshness, so a quiet tile is telling you something.</p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const SETTINGS = {
+      tripRate: .55,          // new trips per second across the network (real data would drive this)
+      tripSeconds: [14, 30],  // how long a trip takes in the demo (compressed time)
+      chevronSpeed: [2.6, .7],// seconds per 12 px step, for a small change and for a 30% change
+      flatBelow: 3,           // % change shown as flat
+      reportEvery: [20, 70],  // seconds between a dock's reports
+      freshFor: 20,           // seconds for the glow to fade to its floor
+      silentAfter: 300,       // seconds until a dock is marked silent
+    };
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let paused = false;
+    const moving = () => !paused && !still.matches && !document.hidden;
+    const rand = ([a, b]) => a + Math.random() * (b - a);
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = (tag, a = {}, text) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (text !== undefined) n.textContent = text; return n; };
+
+    /* ---------- 1. map ---------- */
+    const S = { mill: [90, 90, 'Mill Lane'], quay: [250, 60, 'Old Quay'], park: [520, 80, 'Park Gate'], mkt: [120, 330, 'Market'], stat: [330, 360, 'Station'], uni: [560, 320, 'University'], bridge: [350, 190, 'Bridge St'] };
+    const ROUTES = [['mill', 'bridge'], ['quay', 'bridge'], ['park', 'bridge'], ['bridge', 'stat'], ['bridge', 'mkt'], ['bridge', 'uni'], ['mill', 'mkt'], ['park', 'uni'], ['quay', 'park'], ['mkt', 'stat'], ['stat', 'uni']];
+    const map = document.querySelector('.map svg');
+    map.append(svg('path', { d: 'M-20 250 C 120 200, 200 290, 330 240 S 520 170, 660 230 L 660 290 C 520 230, 420 300, 330 292 S 120 250, -20 300 Z', fill: 'var(--water)' }));
+    const paths = ROUTES.map(([a, b]) => {
+      const [x0, y0] = S[a], [x1, y1] = S[b], mx = (x0 + x1) / 2 + (y1 - y0) * .12, my = (y0 + y1) / 2 - (x1 - x0) * .12;
+      const p = svg('path', { class: 'route', d: `M${x0},${y0} Q${mx},${my} ${x1},${y1}` }); map.append(p);
+      return { p, a, b, len: p.getTotalLength() };
+    });
+    const dots = svg('g'); map.append(dots);
+    for (const k in S) { const [x, y, name] = S[k]; map.append(svg('circle', { class: 'stn', cx: x, cy: y, r: 7 }), svg('text', { class: 'stn-l', x: x + 12, y: y - 10 }, name)); }
+    const rings = svg('g'); map.append(rings);
+    let trips = [], clock = 0, last = performance.now();
+    function spawn(t) {
+      const r = paths[Math.floor(Math.random() * paths.length)], back = Math.random() < .5;
+      const dot = svg('circle', { r: 5, fill: 'var(--red)', stroke: '#fff', 'stroke-width': 2 }); dots.append(dot);
+      trips.push({ r, back, start: t, dur: rand(SETTINGS.tripSeconds), dot });
+    }
+    for (let i = 0; i < 16; i++) spawn(-Math.random() * 20);   // trips already under way
+    const count = document.getElementById('count');
+    function dock(name) {   // a ring at the station: one bike docked
+      const [x, y] = S[name], c = svg('circle', { cx: x, cy: y, r: 7, fill: 'none', stroke: 'var(--red)', 'stroke-width': 2 });
+      rings.append(c);
+      if (moving()) c.animate([{ r: 7, opacity: 1 }, { r: 22, opacity: 0 }], { duration: 900, easing: 'ease-out' }).onfinish = () => c.remove(); else c.remove();
+    }
+    function stepMap(now) {
+      const dt = Math.min(.1, (now - last) / 1000); last = now;
+      if (!paused && !document.hidden) {   // the network keeps going; reduced motion only changes how it is drawn
+        clock += dt;
+        if (Math.random() < SETTINGS.tripRate * dt) spawn(clock);
+      }
+      trips = trips.filter((tr) => {
+        const f = (clock - tr.start) / tr.dur;
+        if (f >= 1) { tr.dot.remove(); dock(tr.back ? tr.r.a : tr.r.b); return false; }
+        const pt = tr.r.p.getPointAtLength(Math.max(0, tr.back ? 1 - f : f) * tr.r.len);
+        tr.dot.setAttribute('cx', pt.x.toFixed(1)); tr.dot.setAttribute('cy', pt.y.toFixed(1));
+        return true;
+      });
+      if (count.textContent !== String(trips.length)) count.textContent = trips.length;
+    }
+    let mapVisible = true, mapFrame = 0, mapTimer = 0;
+    function runMap() {
+      cancelAnimationFrame(mapFrame); clearInterval(mapTimer); mapFrame = mapTimer = 0;
+      if (!mapVisible || paused) return;
+      last = performance.now();
+      if (still.matches) { mapTimer = setInterval(() => stepMap(performance.now()), 2000); return; }  // jumps every 2 s instead of gliding
+      const loop = (now) => { stepMap(now); mapFrame = requestAnimationFrame(loop); };
+      mapFrame = requestAnimationFrame(loop);
+    }
+    new IntersectionObserver(([e]) => { mapVisible = e.isIntersecting; runMap(); }).observe(map);
+
+    /* ---------- 2. bars ---------- */
+    const WEEK = [['Bridge St', 1284, 1101], ['Station', 1170, 1214], ['University', 962, 744], ['Market', 811, 806], ['Old Quay', 640, 702], ['Park Gate', 588, 455], ['Mill Lane', 402, 398], ['Riverside', 211, 263]];
+    const bars = document.getElementById('bars'), most = Math.max(...WEEK.map((w) => w[1]));
+    for (const [name, now, before] of WEEK) {
+      const pct = (now - before) / before * 100, dir = Math.abs(pct) < SETTINGS.flatBelow ? 'flat' : pct > 0 ? 'up' : 'down';
+      const k = Math.min(1, Math.abs(pct) / 30), t = SETTINGS.chevronSpeed[0] + (SETTINGS.chevronSpeed[1] - SETTINGS.chevronSpeed[0]) * k;
+      const li = document.createElement('li'); li.className = dir;
+      const label = document.createElement('span'); label.textContent = name;
+      const bar = document.createElement('span'); bar.className = 'bar'; bar.setAttribute('aria-hidden', 'true');
+      bar.innerHTML = '<span class="fill"><span class="flow"></span></span>';
+      bar.firstChild.style.setProperty('--w', now / most * 100 + '%'); bar.firstChild.style.setProperty('--t', t.toFixed(2) + 's');
+      const num = document.createElement('span'); num.className = 'num'; num.textContent = now.toLocaleString('en-GB');
+      const chg = document.createElement('span'); chg.className = 'chg';
+      chg.textContent = dir === 'flat' ? 'flat' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(0)}%`;
+      chg.setAttribute('aria-label', dir === 'flat' ? 'about the same as last week' : `${pct > 0 ? 'up' : 'down'} ${Math.abs(pct).toFixed(0)} percent on last week`);
+      li.append(label, bar, num, chg); bars.append(li);
+    }
+    new IntersectionObserver(([e]) => bars.classList.toggle('run', e.isIntersecting && moving())).observe(bars);
+
+    /* ---------- 3. docks ---------- */
+    const NAMES = ['Mill Lane', 'Old Quay', 'Park Gate', 'Market', 'Station', 'University', 'Bridge St', 'Riverside', 'Ropewalk', 'Tannery', 'Cannon St', 'Weir', 'Library', 'Baths', 'Hospital', 'Fish Row', 'Gasworks', 'Granary', 'Ferry', 'Chapel', 'Orchard', 'Kiln Yard', 'Lock Gate', 'Wharf'];
+    const docks = document.getElementById('docks'), clockEl = document.getElementById('clock');
+    const D = NAMES.map((name, i) => {
+      const li = document.createElement('li'), b = document.createElement('b'), n = document.createElement('span'), sr = document.createElement('span');
+      n.textContent = name; sr.className = 'sr'; li.append(b, n, sr); docks.append(li);
+      const d = { li, b, sr, name, bikes: 2 + (i * 7) % 13, age: Math.random() * 50, silent: i === 9 || i === 17 };
+      if (d.silent) d.age = SETTINGS.silentAfter + 40 + i;
+      return d;
+    });
+    function paint(d, fresh) {
+      d.b.textContent = d.bikes;
+      const off = d.age >= SETTINGS.silentAfter;
+      d.li.classList.toggle('off', off);
+      d.sr.textContent = off ? `, no report for ${Math.round(d.age / 60)} minutes` : `, reported ${Math.round(d.age)} seconds ago`;
+      d.li.style.setProperty('--fresh', off ? 0 : Math.max(.08, (1 - Math.min(1, d.age / SETTINGS.freshFor)) ** 2).toFixed(2));
+      if (fresh && moving()) {
+        d.li.style.setProperty('--life', SETTINGS.freshFor + 's');
+        d.li.classList.remove('ping'); void d.li.offsetWidth; d.li.classList.add('ping');
+      }
+    }
+    D.forEach((d) => { d.next = rand(SETTINGS.reportEvery) - d.age; paint(d); });
+    setInterval(() => {   // one-second tick: reports keep arriving, paused or not; only the glow waits
+      for (const d of D) {
+        d.age++;
+        if (!d.silent && (d.next -= 1) <= 0) {
+          d.age = 0; d.next = rand(SETTINGS.reportEvery);
+          d.bikes = Math.max(0, d.bikes + Math.round((Math.random() - .5) * 3));
+          paint(d, true);
+        } else if (still.matches || !d.li.classList.contains('ping') || d.age % 5 === 0) paint(d);
+      }
+      clockEl.textContent = `Updated every second`;
+    }, 1000);
+
+    /* ---------- pause ---------- */
+    const pauseBtn = document.getElementById('pause');
+    function apply() {
+      pauseBtn.textContent = paused ? 'Resume motion' : 'Pause motion';
+      document.getElementById('live').textContent = paused ? 'Paused snapshot' : 'Live';
+      document.querySelectorAll('.docks li').forEach((li) => li.style.animationPlayState = paused ? 'paused' : '');
+      document.querySelectorAll('.docks li.ping').forEach((li) => { if (paused || still.matches) li.classList.remove('ping'); });
+      bars.classList.toggle('run', moving());
+      runMap();
+    }
+    pauseBtn.onclick = () => { paused = !paused; apply(); };
+    still.addEventListener('change', apply);
+    document.addEventListener('visibilitychange', apply);
+  </script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: lagging spotlight on a thermal picture</title>
+  <style>
+    :root { --bg: #0b0a14; --text: #f4ecdf; --accent: #ffb36b; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--text); font: 18px/1.5 "Segoe UI Variable Text", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .hero { position: relative; min-height: 100svh; overflow: hidden; display: grid; grid-template-rows: auto 1fr; }
+    .copy { position: relative; z-index: 2; text-shadow: 0 1px 14px var(--bg), 0 0 4px var(--bg); padding: 9vh 6vw 0; display: grid; gap: 16px; max-width: 64ch; pointer-events: none; }
+    .copy > * { pointer-events: auto; }
+    .tag { font: 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+    h1 { font-size: clamp(2.2rem, 5vw, 4.6rem); line-height: 1.02; letter-spacing: -0.03em; font-weight: 650; }
+    canvas.picture { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--bg) 0, transparent 38%); }
+    .labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    .label { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; font: 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; padding: 7px 10px; border-radius: 4px; border: 0; background: var(--accent); color: #1a1020; cursor: pointer; }
+    .label::before { content: "■ "; }
+    :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <div class="copy">
+      <p class="tag">Pattern demo</p>
+      <h1>A light that follows you, a moment late.</h1>
+      <p>Move the pointer over the city. The picture is reduced to a few tones and soft blocks; a pool of light trails behind the pointer and lifts what it passes. Hover a label and the light widens while the rest dims.</p>
+    </div>
+    <canvas class="picture" role="img" aria-label="A night skyline of tower blocks with lit windows, drawn in warm thermal tones."></canvas>
+    <div class="labels">
+      <button class="label" type="button" style="left:22%;top:62%">Studio 4B</button>
+      <button class="label" type="button" style="left:57%;top:52%">Rooftop bar</button>
+      <button class="label" type="button" style="left:80%;top:70%">Night market</button>
+    </div>
+  </section>
+
+  <script>
+    const LIGHT = {
+      pixel: 4,               // CSS px per fine pixel; raised automatically when frames run slow
+      blockRows: 48,          // rows of the coarse mosaic blended on top
+      blockMix: 0.25,         // share of the coarse mosaic in the final picture
+      radius: 0.05, falloff: 0.1,   // spotlight size in screen heights: soft edge from radius-falloff to radius+falloff
+      strength: 0.5,          // how far the light lifts a pixel towards white
+      follow: 0.08,           // share of the remaining distance covered per 60 Hz frame: the lag
+      echo: 0.5,              // a second, weaker spot that wanders around the first
+      echoDrift: 0.02,
+      labelRadius: 0.1, labelDim: 0.35, dimBase: 0.55,   // label hover: bigger light, darker picture
+      ramp: ['#0b0a14', '#1d1533', '#3b1f4d', '#7a2f57', '#c4554a', '#f29a5c', '#ffe7c4'],   // dark to hot
+    };
+
+    const canvas = document.querySelector('canvas.picture'), ctx = canvas.getContext('2d');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const rgb = LIGHT.ramp.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+    let cost = 0, phase = 0, W, H, px, fine, coarse, cols, rows, bw, bh, img, running = false, visible = true, last = 0, slow = 0;
+    const spot = { x: 0.5, y: 0.6, tx: 0.5, ty: 0.6, o: 0, to: 0, r: LIGHT.radius, tr: LIGHT.radius, dim: LIGHT.dimBase, tdim: LIGHT.dimBase };
+
+    // ---- a procedural night skyline, drawn once at fine resolution and kept as brightness ----
+    function paintCity(w, h) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+      const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#000'); sky.addColorStop(1, '#2a2a2a');
+      g.fillStyle = sky; g.fillRect(0, 0, w, h);
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (const layer of [{ shade: 40, top: 0.5, win: 0.25 }, { shade: 70, top: 0.45, win: 0.45 }, { shade: 95, top: 0.55, win: 0.6 }]) {
+        let x = -rnd() * 20;
+        while (x < w) {
+          const bwid = w * (0.04 + rnd() * 0.07), top = h * (layer.top + rnd() * 0.22);
+          g.fillStyle = `rgb(${layer.shade},${layer.shade},${layer.shade})`; g.fillRect(x, top, bwid, h - top);
+          const ww = Math.max(1, bwid / 9), wh = Math.max(1, h / 90);
+          for (let y = top + wh * 2; y < h - wh; y += wh * 2.6) for (let xx = x + ww; xx < x + bwid - ww; xx += ww * 2) {
+            if (rnd() < layer.win) { const l = 150 + rnd() * 105; g.fillStyle = `rgb(${l},${l},${l * 0.9})`; g.fillRect(xx, y, ww, wh); }
+          }
+          x += bwid + rnd() * w * 0.01;
+        }
+      }
+      const d = g.getImageData(0, 0, w, h).data, out = new Float32Array(w * h);
+      for (let i = 0; i < out.length; i++) out[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
+      return out;
+    }
+
+    function resize() {
+      const r = canvas.getBoundingClientRect();
+      px = LIGHT.pixel + slow;
+      W = Math.max(40, Math.round(r.width / px)); H = Math.max(30, Math.round(r.height / px));
+      canvas.width = W; canvas.height = H; img = ctx.createImageData(W, H);
+      fine = paintCity(W, H);
+      rows = LIGHT.blockRows; bh = H / rows; cols = Math.round(W / bh); bw = W / cols;
+      coarse = new Float32Array(cols * rows);   // the block layer samples the picture at each block's centre
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) coarse[j * cols + i] = fine[Math.min(H - 1, Math.floor((j + 0.5) * bh)) * W + Math.min(W - 1, Math.floor((i + 0.5) * bw))];
+      baseDim = -1; draw(phase);
+    }
+
+    const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+    // Colour lookup: heat 0..1 to a packed RGBA pixel along the ramp.
+    const LUT = new Uint32Array(1024);
+    for (let i = 0; i < 1024; i++) {
+      const f = (i / 1023) * 6, i0 = Math.min(5, f | 0), fr = f - i0, a = rgb[i0], c = rgb[i0 + 1];
+      LUT[i] = (255 << 24) | (Math.round(a[2] + (c[2] - a[2]) * fr) << 16) | (Math.round(a[1] + (c[1] - a[1]) * fr) << 8) | Math.round(a[0] + (c[0] - a[0]) * fr);
+    }
+    let base = null, baseDim = -1;
+
+    function draw(t) {
+      const out = new Uint32Array(img.data.buffer), aspect = W / H, gain = (spot.dim / LIGHT.dimBase) * 1.25;
+      const heatOf = (fineB, blockB) => LUT[Math.min(1023, ((fineB * (1 - LIGHT.blockMix) + blockB * LIGHT.blockMix) * gain * 1023) | 0)];
+      if (baseDim !== spot.dim) {   // the unlit picture only changes when the dimming changes
+        base = new Uint32Array(W * H);
+        for (let y = 0; y < H; y++) { const bj = Math.min(rows - 1, Math.floor(y / bh)) * cols; for (let x = 0; x < W; x++) base[y * W + x] = heatOf(fine[y * W + x], Math.round(coarse[bj + Math.min(cols - 1, Math.floor(x / bw))] * 6) / 6); }
+        baseDim = spot.dim;
+      }
+      out.set(base);
+      if (spot.o > 0.001) {
+        const e = still.matches ? 0 : 1, lo = spot.r - LIGHT.falloff, hi = spot.r + LIGHT.falloff;
+        const ex = spot.x + Math.sin(t * 1.1) * LIGHT.echoDrift * e, ey = spot.y + Math.sin(t * 1.3 + 2) * LIGHT.echoDrift * e;
+        const lit = (u, v) => {   // u, v in 0..1; distances in screen heights
+          const d1 = Math.hypot((u - spot.x) * aspect, v - spot.y), d2 = Math.hypot((u - ex) * aspect, v - ey);
+          return Math.min(1, (1 - smooth(lo, hi, d1)) + (1 - smooth(lo, hi, d2)) * LIGHT.echo) * LIGHT.strength * spot.o;
+        };
+        // Only the pixels and blocks the light can reach are recomputed.
+        const reach = hi + LIGHT.echoDrift * 2, x0 = Math.max(0, Math.floor((spot.x - reach / aspect) * W)), x1 = Math.min(W, Math.ceil((spot.x + reach / aspect) * W));
+        const y0 = Math.max(0, Math.floor((spot.y - reach) * H)), y1 = Math.min(H, Math.ceil((spot.y + reach) * H));
+        const blockLit = new Map();
+        const block = (i, j) => {
+          const k = j * cols + i; let v = blockLit.get(k);
+          if (v === undefined) { const b = coarse[k], m = lit((i + 0.5) / cols, (j + 0.5) / rows); v = Math.round((b + (1 - b) * m) * 6) / 6; blockLit.set(k, v); }   // blocks snap to a few greys
+          return v;
+        };
+        // Blocks are sampled at their centres, so a block the light touches changes whole, edge to edge.
+        const bx0 = Math.max(0, Math.floor(x0 / bw) ), bx1 = Math.min(cols, Math.ceil(x1 / bw)), by0 = Math.max(0, Math.floor(y0 / bh)), by1 = Math.min(rows, Math.ceil(y1 / bh));
+        const X0 = Math.floor(bx0 * bw), X1 = Math.min(W, Math.ceil(bx1 * bw)), Y0 = Math.floor(by0 * bh), Y1 = Math.min(H, Math.ceil(by1 * bh));
+        for (let y = Y0; y < Y1; y++) {
+          const v = (y + 0.5) / H, j = Math.min(rows - 1, Math.floor(y / bh));
+          for (let x = X0; x < X1; x++) {
+            const b = fine[y * W + x], m = (x >= x0 && x < x1 && y >= y0 && y < y1) ? lit((x + 0.5) / W, v) : 0;
+            out[y * W + x] = heatOf(b + (1 - b) * m, block(Math.min(cols - 1, Math.floor(x / bw)), j));
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const k = still.matches ? 1 : 1 - Math.pow(1 - LIGHT.follow, dt * 60);   // frame-rate independent lag
+      const mx = (spot.tx - spot.x) * k, my = (spot.ty - spot.y) * k;
+      spot.x += mx; spot.y += my; phase += Math.hypot(mx, my) * 40;   // the echo wanders as the light travels, so it rests when the light rests
+      const q = 1 - Math.pow(0.9, dt * 60);
+      spot.o += (spot.to - spot.o) * q; spot.r += (spot.tr - spot.r) * q; spot.dim += (spot.tdim - spot.dim) * q;
+      const t0 = performance.now(); draw(phase);
+      cost = cost * 0.9 + (performance.now() - t0) * 0.1;
+      if (cost > 8 && slow < 4) { slow++; cost = 0; resize(); }   // drawing eats half a frame: coarser pixels
+      const settled = Math.abs(spot.tx - spot.x) < 0.0005 && Math.abs(spot.ty - spot.y) < 0.0005 && Math.abs(spot.to - spot.o) < 0.002 && Math.abs(spot.tr - spot.r) < 0.0005 && Math.abs(spot.tdim - spot.dim) < 0.002;
+      if (!visible || settled) { running = false; return; }   // nothing changes: stop drawing
+      requestAnimationFrame(frame);
+    }
+    function start() { if (!running && visible) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+
+    const hero = document.querySelector('.hero');
+    function aim(e) { const r = canvas.getBoundingClientRect(); spot.tx = (e.clientX - r.left) / r.width; spot.ty = (e.clientY - r.top) / r.height; spot.to = 1; start(); }
+    hero.addEventListener('pointermove', aim);
+    hero.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { aim(e); spot.x = spot.tx; spot.y = spot.ty; } });
+    hero.addEventListener('pointerleave', () => { spot.to = 0; start(); });
+    for (const label of document.querySelectorAll('.label')) {
+      const on = () => { spot.tr = LIGHT.labelRadius; spot.tdim = LIGHT.labelDim; spot.to = 1; start(); };
+      const off = () => { spot.tr = LIGHT.radius; spot.tdim = LIGHT.dimBase; start(); };
+      label.addEventListener('pointerenter', on); label.addEventListener('pointerleave', off);
+      label.addEventListener('focus', () => {   // keyboard: the light moves to the focused label
+        const r = canvas.getBoundingClientRect(), b = label.getBoundingClientRect();
+        spot.tx = (b.left + b.width / 2 - r.left) / r.width; spot.ty = (b.top + b.height / 2 - r.top) / r.height; on();
+      });
+      label.addEventListener('blur', () => { off(); spot.to = 0; });
+    }
+    new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) start(); }).observe(hero);
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 150); });
+    resize();
+  </script>
+</body>
+</html>

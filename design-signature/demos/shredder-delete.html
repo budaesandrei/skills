@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shredder delete</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f2f1ee;
+    --card: #ffffff;
+    --ink: #1d2025;
+    --muted: #6b7079;
+    --line: #e8e6e1;
+    --accent: #3b5bdb;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --row-h: 60px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; min-height: 100vh; }
+  .demo-head { max-width: 760px; margin: 0 auto; padding: 28px 20px 0; }
+  .demo-head h1 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin: 0; color: var(--muted); }
+  .demo-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 20px 120px; }
+
+  .card { position: relative; background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px rgba(20,20,30,.06), 0 1px 2px rgba(20,20,30,.05), 0 12px 32px -16px rgba(20,20,30,.18); padding: 22px 22px 0; }
+  .card-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 0 4px 16px; }
+  .crumb { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+  h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  .totals { text-align: right; }
+  .totals b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .totals span { font-size: 12px; color: var(--muted); }
+
+  .cols, .row { display: grid; grid-template-columns: 92px 1fr 96px 104px 76px 40px; align-items: center; gap: 12px; padding: 0 12px; }
+  .cols { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .cols .r, .c-amt { text-align: right; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .row { height: var(--row-h); background: var(--card); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .row.collapsing { transition: height .32s cubic-bezier(.4,0,.2,1), opacity .2s; }
+  .c-no { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .c-client { min-width: 0; }
+  .c-client b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-client small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-date { color: var(--muted); font-size: 13px; }
+  .c-amt { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .pill { justify-self: start; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; }
+  .pill.paid { background: #e6f4ea; color: #276738; }
+  .pill.due { background: #fff4db; color: #8a5a00; }
+  .pill.late { background: #fde8e6; color: #a1281b; }
+  .pill.draft { background: #eef0f3; color: #4d5562; }
+  .del { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #8a8f98; cursor: pointer; }
+  .del:hover { background: #fdecea; color: #b3261e; }
+  .del:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .del svg { width: 18px; height: 18px; }
+
+  .empty { padding: 34px 12px; text-align: center; color: var(--muted); }
+  .empty[hidden] { display: none; }
+  .empty p { margin: 0 0 12px; }
+  .btn { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; background: var(--ink); color: #fff; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* shredder */
+  .shredder { position: relative; margin: 18px -22px 0; height: 40px; background: linear-gradient(#3a3d43, #26282c); border-top: 1px solid #50545b; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; }
+  .shredder::before { content: ""; position: absolute; left: 22px; right: 22px; top: 7px; height: 5px; border-radius: 3px; background: #0c0d0f; box-shadow: 0 1px 0 rgba(255,255,255,.08), inset 0 1px 2px rgba(0,0,0,.8); }
+  .shredder .brand { margin-top: 12px; font: 600 10px/1 var(--sans); letter-spacing: .22em; color: #7d828b; text-transform: uppercase; }
+  .shredder .led { margin-top: 12px; width: 6px; height: 6px; border-radius: 50%; background: #3fbf6b; box-shadow: 0 0 6px #3fbf6b; animation: breathe 3.2s ease-in-out infinite; }
+  .shredder.busy .led { background: #f0a020; box-shadow: 0 0 8px #f0a020; animation: none; }
+  .shredder.busy { animation: hum 90ms linear infinite; }
+  @keyframes hum { 0% { transform: translate(0, 0); } 50% { transform: translate(.6px, .4px); } 100% { transform: translate(0, 0); } }
+  @keyframes breathe { 50% { opacity: .55; } }
+  .bin { position: relative; margin: 0 -22px; height: 120px; overflow: hidden; border-radius: 0 0 12px 12px;
+    background: linear-gradient(#17181b, #2a2c31 40%, #33363c); box-shadow: inset 0 10px 12px -6px rgba(0,0,0,.6); }
+  .bin-tools { position: absolute; right: 12px; top: 10px; z-index: 3; }
+  .bin-tools button { font: 600 12px/1 var(--sans); color: #d5d8dd; background: #3d4046; box-shadow: 0 2px 6px rgba(0,0,0,.35); border: 0; border-radius: 6px; padding: 6px 9px; cursor: pointer; }
+  .bin-tools button:hover { background: #4a4d54; }
+  .bin-tools button:focus-visible { outline: 2px solid #9db4ff; }
+  .pile { position: absolute; left: 22px; top: 0; width: calc(100% - 44px); height: 100%; }
+  .chute { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; z-index: 2; clip-path: inset(-100vh -80px 0 -80px); }
+  .paper { position: absolute; left: 0; top: 0; border-bottom: 0; box-shadow: 0 10px 24px -8px rgba(20,20,30,.35), 0 0 0 1px rgba(20,20,30,.06); border-radius: 4px; will-change: transform; }
+  .strip { position: absolute; left: 0; top: 0; border-bottom: 0; box-shadow: none; border-radius: 0; will-change: transform;
+    background: linear-gradient(90deg, rgba(0,0,0,.10), transparent 35%, transparent 65%, rgba(0,0,0,.12)), #fbfbfa; }
+  .strip .del { visibility: hidden; }
+
+  /* toast */
+  .toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translate(-50%, 0); display: flex; align-items: center; gap: 16px; background: #1f2227; color: #f1f2f4; padding: 10px 10px 10px 16px; border-radius: 10px; white-space: nowrap; box-shadow: 0 12px 30px -10px rgba(0,0,0,.45); transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .toast[data-hidden] { transform: translate(-50%, 140%); opacity: 0; pointer-events: none; }
+  .toast button { font: inherit; font-weight: 600; color: #9db4ff; background: transparent; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .toast button:hover { background: rgba(255,255,255,.08); }
+  .toast button:focus-visible { outline: 2px solid #9db4ff; }
+
+  @media (max-width: 640px) {
+    main { padding: 14px 10px 120px; }
+    .card { padding: 18px 12px 0; }
+    .shredder, .bin { margin-left: -12px; margin-right: -12px; }
+    .shredder { padding: 0 12px; }
+    .shredder::before { left: 12px; right: 12px; }
+    .pile { left: 12px; width: calc(100% - 24px); }
+    .cols, .row { grid-template-columns: 1fr 86px 36px; gap: 8px; padding: 0 6px; }
+    .cols .hide-s, .row .c-no, .row .c-date, .row .pill { display: none; }
+    .totals b { font-size: 17px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shredder.busy { animation: none; }
+    .shredder .led { animation: none; }
+  }
+</style>
+</head>
+<body>
+<header class="demo-head">
+  <h1>Shredder delete</h1>
+  <p>Delete a few invoices, then press Undo in the message at the bottom.</p>
+</header>
+
+<main>
+  <section class="card" id="card" aria-labelledby="title">
+    <div class="card-head">
+      <div>
+        <p class="crumb">Billing &rsaquo; December 2026</p>
+        <h2 id="title">Invoices</h2>
+      </div>
+      <div class="totals"><b id="total">&pound;0</b><span id="count">0 invoices</span></div>
+    </div>
+    <div class="cols" aria-hidden="true"><span class="hide-s">Number</span><span>Client</span><span class="hide-s">Issued</span><span class="r">Amount</span><span class="hide-s">Status</span><span></span></div>
+    <ul id="list" aria-label="Invoices"></ul>
+    <div class="empty" id="empty" hidden><p>No invoices left this month.</p><button class="btn" id="restore" type="button">Restore sample invoices</button></div>
+    <div class="shredder" id="shredder" aria-hidden="true"><span class="brand">Crosscut</span><span class="led"></span></div>
+    <div class="bin" id="bin"><div class="pile" id="pile"></div><div class="bin-tools"><button type="button" id="emptyBin" hidden>Empty bin</button></div></div>
+    <div class="chute" id="chute"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" data-hidden><span id="toastMsg"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const list = $('list'), card = $('card'), chute = $('chute'), pile = $('pile'), bin = $('bin'), shredder = $('shredder');
+  const toast = $('toast'), toastMsg = $('toastMsg'), undoBtn = $('undo'), emptyBin = $('emptyBin');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const fmt = n => '£' + n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const DATA = [
+    ['INV-2041', 'Fernhill Bakery', 'Website retainer, November', '2 Dec', 1840, 'paid'],
+    ['INV-2042', 'Otter & Finch', 'Brand refresh, phase 2', '3 Dec', 4250, 'due'],
+    ['INV-2043', 'Mossgate Surgery', 'Booking system support', '5 Dec', 620, 'late'],
+    ['INV-2044', 'Kiln Street Coffee', 'Menu boards and print', '8 Dec', 385.5, 'paid'],
+    ['INV-2045', 'Harbour Ceramics', 'Class booking form', '11 Dec', 1120, 'due'],
+    ['INV-2046', 'Northlight Films', 'Festival landing page', '14 Dec', 2975, 'draft'],
+    ['INV-2047', 'Brindle Yoga', 'Timetable widget', '16 Dec', 540, 'due'],
+  ];
+  const STATUS = { paid: 'Paid', due: 'Due', late: 'Overdue', draft: 'Draft' };
+  const trash = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+
+  function build() {
+    list.innerHTML = DATA.map(([no, client, desc, date, amt, st]) => `
+      <li class="row" data-amt="${amt}" data-no="${no}" data-st="${st}">
+        <span class="c-no">${no}</span>
+        <span class="c-client"><b>${client}</b><small>${desc}</small></span>
+        <span class="c-date">${date} 2026</span>
+        <span class="c-amt">${fmt(amt)}</span>
+        <span class="pill ${st}">${STATUS[st]}</span>
+        <button class="del" type="button" aria-label="Delete ${no}, ${client}">${trash}</button>
+      </li>`).join('');
+    refresh();
+  }
+  const live = () => [...list.children].filter(r => !r.hidden && !r.dataset.gone);
+  function refresh() {
+    const rows = live();
+    const owed = rows.filter(r => r.dataset.st !== 'paid' && r.dataset.st !== 'draft').reduce((s, r) => s + +r.dataset.amt, 0);
+    $('total').textContent = fmt(owed);
+    $('count').textContent = `outstanding · ${rows.length} invoice${rows.length === 1 ? '' : 's'}`;
+    $('empty').hidden = rows.length > 0;
+  }
+
+  // ---- geometry helpers (all relative to the card) ----
+  const relTo = (el, base) => { const a = el.getBoundingClientRect(), b = base.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
+  const slotY = () => relTo(shredder, card).y + 9;   // the dark slot line
+  function sizeChute() { chute.style.height = slotY() + 'px'; }
+
+  // ---- the pile: a coarse height map across the bin ----
+  const COL = 6;
+  let heights = [];
+  function heightAt(x0, x1) { let m = 0; for (let i = Math.max(0, Math.floor(x0 / COL)); i <= Math.floor(x1 / COL); i++) m = Math.max(m, heights[i] || 0); return m; }
+  function addHeight(x0, x1, dh, cap) { for (let i = Math.max(0, Math.floor(x0 / COL)); i <= Math.floor(x1 / COL); i++) heights[i] = Math.min(cap, (heights[i] || 0) + dh); }
+
+  let busyCount = 0;
+  const busy = d => { busyCount += d; shredder.classList.toggle('busy', busyCount > 0); };
+
+  // ---- undo stack + toast ----
+  const stack = [];
+  let toastTimer = 0;
+  function showToast() {
+    const n = stack.length;
+    if (!n) return hideToast();
+    toastMsg.textContent = n === 1 ? `${stack[0].no} shredded` : `${n} invoices shredded`;
+    toast.removeAttribute('data-hidden');
+    armToast();
+  }
+  function armToast() { clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (!toast.matches(':hover, :focus-within')) hideToast(); else armToast(); }, 8000); }
+  function hideToast() { toast.setAttribute('data-hidden', ''); stack.length = 0; }
+
+  // ---- shred ----
+  function shred(row) {
+    const rows = live(), i = rows.indexOf(row);
+    const next = rows[i + 1] || rows[i - 1];
+    const r = relTo(row, card), pr = relTo(pile, card);
+    const h = r.h, w = r.w;
+    row.dataset.gone = '1';
+    refresh();
+    (next ? next.querySelector('.del') : $('restore')).focus({ preventScroll: true });
+
+    const rec = { row, no: row.dataset.no, strips: [], adds: [] };
+    stack.push(rec);
+    showToast();
+    emptyBin.hidden = false;
+
+    // collapse the row in the list
+    row.style.height = h + 'px';
+    row.classList.add('collapsing');
+    void row.offsetHeight;
+    row.style.height = '0px'; row.style.opacity = '0';
+    const done = () => { row.hidden = true; row.classList.remove('collapsing'); };
+    if (reduce.matches) done(); else setTimeout(done, 340);
+
+    // cut strips (clones of the row, each clipped to its slice)
+    const N = Math.max(14, Math.round(w / 13)), sw = w / N;
+    const binH = bin.clientHeight, cap = binH - 12;
+    const offX = r.x - pr.x;   // row x inside the pile box
+    const feedV = .2;          // px per ms through the cutters
+    const S = n => n * (reduce.matches ? 0 : 1);
+    const sy = slotY();
+    const travel = S(Math.min(620, Math.max(260, (sy - h - r.y) * 1.1)));
+    const feed = S(h / feedV), lag = S(90);
+
+    for (let k = 0; k < N; k++) {
+      const s = row.cloneNode(true);
+      s.removeAttribute('data-gone'); s.removeAttribute('style'); s.hidden = false;
+      s.className = 'row strip'; s.setAttribute('aria-hidden', 'true'); s.inert = true;
+      s.style.width = w + 'px'; s.style.left = offX + 'px';
+      const L = k * sw, R = w - (k + 1) * sw;
+      s.style.clipPath = `inset(0 ${R}px 0 ${L}px)`;
+      s.style.transformOrigin = `${L + sw / 2}px 50%`;
+      // resting place
+      const flat = (Math.random() < .5 ? -1 : 1) * (62 + Math.random() * 56);
+      const rad = flat * Math.PI / 180;
+      const ext = Math.abs(h * Math.cos(rad)) + Math.abs(sw * Math.sin(rad));
+      const span = Math.abs(h * Math.sin(rad)) + Math.abs(sw * Math.cos(rad));
+      let cx = offX + L + sw / 2 + (Math.random() - .5) * 46;
+      cx = Math.max(span / 2, Math.min(pr.w - span / 2, cx));
+      const dx = cx - (offX + L + sw / 2);
+      const restY = binH - heightAt(cx - span / 2, cx + span / 2) - ext / 2 - h / 2 + 1;
+      const add = [cx - span / 2, cx + span / 2, sw * .17];
+      addHeight(add[0], add[1], add[2], cap);
+      rec.adds.push(add);
+      s._rest = `translate(${dx}px, ${restY}px) rotate(${flat}deg)`;
+      s.style.transform = s._rest;
+      pile.appendChild(s);
+      rec.strips.push(s);
+      if (reduce.matches) continue;
+      const delay = travel + lag + Math.random() * 40;
+      const fall = 380 + Math.random() * 160;
+      const emergeT = feed, tot = emergeT + fall;
+      const e = emergeT / tot;
+      s.animate([
+        { offset: 0, transform: `translate(0, ${-h}px) rotate(0deg)`, easing: 'linear' },
+        { offset: e, transform: `translate(0, 0) rotate(${(Math.random() - .5) * 6}deg)`, easing: 'cubic-bezier(.45,0,.9,.6)' },
+        { offset: e + (1 - e) * .82, transform: `translate(${dx}px, ${restY + 3}px) rotate(${flat * 1.04}deg)`, easing: 'ease-out' },
+        { offset: 1, transform: s._rest },
+      ], { duration: tot, delay, fill: 'backwards', easing: 'linear' });
+    }
+    if (reduce.matches) return;
+
+    // the floating sheet that travels down and feeds into the slot
+    sizeChute();
+    const p = row.cloneNode(true);
+    p.removeAttribute('data-gone'); p.removeAttribute('style'); p.hidden = false;
+    p.className = 'row paper'; p.setAttribute('aria-hidden', 'true'); p.inert = true;
+    p.style.width = w + 'px'; p.style.left = r.x + 'px';
+    chute.appendChild(p);
+    const yA = sy - h - 2;
+    busy(1);
+    const a = p.animate([
+      { offset: 0, transform: `translate(0, ${r.y}px) scale(1)`, easing: 'ease-out' },
+      { offset: .12 * travel / (travel + feed), transform: `translate(0, ${r.y - 6}px) scale(1.015) rotate(-.4deg)`, easing: 'cubic-bezier(.5,0,.3,1)' },
+      { offset: travel / (travel + feed), transform: `translate(0, ${yA}px) scale(1) rotate(0deg)`, easing: 'linear' },
+      { offset: 1, transform: `translate(0, ${sy + 2}px)` },
+    ], { duration: travel + feed, fill: 'forwards' });
+    a.finished.then(() => p.remove());
+    setTimeout(() => busy(-1), travel + lag + feed + 80);
+  }
+
+  // ---- undo: strips go back up the slot, the sheet comes back out and returns to its place ----
+  function undo() {
+    const rec = stack.pop();
+    if (!rec) return;
+    showToast();
+    const { row, strips } = rec;
+    for (const [x0, x1, dh] of rec.adds) addHeight(x0, x1, -dh, Infinity);
+    delete row.dataset.gone;
+    row.hidden = false;
+    const finish = () => {
+      row.classList.remove('collapsing'); row.style.removeProperty('height'); row.style.removeProperty('opacity');
+      refresh();
+      row.querySelector('.del').focus({ preventScroll: true });
+      if (!pile.children.length) emptyBin.hidden = true;
+    };
+    if (reduce.matches) { strips.forEach(s => s.remove()); finish(); return; }
+    const h = parseFloat(getComputedStyle(row).getPropertyValue('--row-h')) || 60;
+    // strips fly up
+    const up = 420;
+    strips.forEach(s => {
+      s.getAnimations().forEach(a => a.cancel());
+      s.animate([{ transform: s._rest }, { transform: `translate(0, ${-h}px) rotate(0deg)` }],
+        { duration: up, delay: Math.random() * 120, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' })
+        .finished.then(() => s.remove());
+    });
+    busy(1);
+    // row opens back up while the sheet climbs to it
+    row.style.height = '0px'; row.style.opacity = '0';
+    row.classList.add('collapsing');
+    void row.offsetHeight;
+    row.style.height = h + 'px';
+    sizeChute();
+    const sy = slotY();
+    const target = relTo(row, card);
+    const p = row.cloneNode(true);
+    p.removeAttribute('data-gone'); p.removeAttribute('style');
+    p.className = 'row paper'; p.setAttribute('aria-hidden', 'true'); p.inert = true;
+    p.style.width = target.w + 'px'; p.style.left = target.x + 'px';
+    chute.appendChild(p);
+    const feed = h / .28, travel = Math.min(560, Math.max(240, (sy - h - target.y) * 1));
+    const anim = p.animate([
+      { offset: 0, transform: `translate(0, ${sy + 2}px)`, easing: 'linear' },
+      { offset: feed / (feed + travel), transform: `translate(0, ${sy - h - 2}px)`, easing: 'cubic-bezier(.3,0,.2,1)' },
+      { offset: .9, transform: `translate(0, ${target.y - 4}px) scale(1.01)`, easing: 'ease-in-out' },
+      { offset: 1, transform: `translate(0, ${target.y}px) scale(1)` },
+    ], { duration: feed + travel, delay: up * .7, fill: 'backwards' });
+    anim.finished.then(() => { p.remove(); finish(); busy(-1); });
+  }
+
+  list.addEventListener('click', e => {
+    const b = e.target.closest('.del');
+    if (b) shred(b.closest('.row'));
+  });
+  undoBtn.addEventListener('click', undo);
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && stack.length && !e.target.matches('input, textarea')) { e.preventDefault(); undo(); }
+  });
+  function clearBin() {
+    const strips = [...pile.children];
+    heights = []; hideToast();
+    if (reduce.matches) strips.forEach(s => s.remove());
+    else strips.forEach(s => s.animate([{ opacity: 1 }, { opacity: 0, transform: s._rest + ' translateY(30px)' }], { duration: 260, delay: Math.random() * 120, fill: 'forwards' }).finished.then(() => s.remove()));
+    emptyBin.hidden = true;
+  }
+  emptyBin.addEventListener('click', () => { clearBin(); list.querySelector('.row:not([hidden]) .del, #restore')?.focus(); });
+  $('restore').addEventListener('click', () => { clearBin(); build(); list.querySelector('.del').focus(); });
+  addEventListener('resize', sizeChute);
+  build();
+})();
+</script>
+</body>
+</html>

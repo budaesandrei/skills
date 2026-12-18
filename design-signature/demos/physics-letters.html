@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: letters with physics</title>
+  <style>
+    :root { --bg: #f3eee4; --ink: #1d1b18; --accent: #e2552d; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--ink); font: 18px/1.5 "Segoe UI Variable Text", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    header { padding: 9vh 6vw 6vh; display: grid; gap: 18px; max-width: 70ch; }
+    h1 { font-size: clamp(2rem, 4.4vw, 3.6rem); line-height: 1.04; letter-spacing: -0.03em; }
+    .tag, .controls { font: 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .controls button { font: inherit; padding: 10px 14px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+    .controls button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    /* The stage: a footer-like band. Letters start as ordinary text in one line. */
+    .stage { position: relative; height: min(70svh, 620px); min-height: 360px; margin: 0 2vw 2vw; border-radius: 24px; background: var(--ink); color: var(--bg); overflow: hidden; touch-action: pan-y; }
+    .stage .hint { position: absolute; left: 24px; top: 20px; font: 12px/1.4 var(--mono); text-transform: uppercase; opacity: 0.6; }
+    .word { position: absolute; left: 0; right: 0; top: 22%; text-align: center; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+    .word.wordmark { font: 800 clamp(64px, 15vw, 220px)/1 "Segoe UI Variable Display", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.05em; }
+    .word.product { font: 700 clamp(56px, 13vw, 190px)/1 Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: -0.03em; }
+    .word.badges { white-space: normal; padding: 0 6vw; font: 600 clamp(15px, 2.2vw, 26px)/1 var(--mono); text-transform: uppercase; }
+    .badge { display: inline-block; margin: 6px 4px; padding: 0.55em 1em; border-radius: 999px; background: var(--bg); color: var(--ink); }
+    .badge:nth-child(3n+2) { background: var(--accent); color: #fff; }
+    .badge:nth-child(3n) { background: #8fb8a8; }
+    .bit { display: inline-block; will-change: transform; }
+    .live .bit { position: absolute; left: 0; top: 0; margin: 0; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="tag">Pattern demo</p>
+    <h1>Letters that fall, and that you can push.</h1>
+    <p>Move the pointer over the dark band: the word drops, bounces and settles. Sweep through the pile to kick letters into each other. On touch, drag a letter. Pick a preset to see the same physics on a product name or a row of badges.</p>
+    <div class="controls" role="group" aria-label="Demo controls">
+      <span>Preset</span>
+      <button type="button" data-preset="wordmark" aria-pressed="true">Wordmark</button>
+      <button type="button" data-preset="product" aria-pressed="false">Product name</button>
+      <button type="button" data-preset="badges" aria-pressed="false">Badges</button>
+      <span style="width:12px"></span>
+      <button type="button" id="drop">Drop</button>
+      <button type="button" id="shake">Shake</button>
+      <button type="button" id="reset">Reset</button>
+    </div>
+  </header>
+  <section class="stage" aria-label="Physics playground">
+    <p class="hint" aria-hidden="true">Hover to drop</p>
+    <p class="word" id="word"></p>
+  </section>
+
+  <script>
+    const PHYS = {
+      gravity: 2600,          // px/s²
+      restitution: 0.45,      // bounciness of letter-letter and letter-wall hits
+      friction: 0.35,
+      airDrag: 0.18,          // share of speed lost per second
+      maxSpeed: 1800,         // px/s, stops letters tunnelling through each other
+      substeps: 3, iterations: 6,
+      inset: 18,              // px between the pile and the band's edges
+      sleepSpeed: 15,         // px/s; below this for sleepFrames the loop stops
+      sleepFrames: 45,
+    };
+    const POINTER = {
+      pushWidth: 24,          // px around the pointer path that touches letters
+      transfer: 0.6,          // share of pointer speed handed to a letter
+      spin: 0.5,              // how much an off-centre hit turns a letter
+      grabRadius: 60,         // touch: grab the nearest letter within this distance
+      dragStiffness: 14,
+    };
+    const PRESETS = {
+      wordmark: { text: 'harbour', cls: 'wordmark', label: 'Harbour' },
+      product: { text: 'Bramble 2', cls: 'product', label: 'Bramble 2' },
+      badges: { badges: ['New', 'Vegan', '−20%', 'Free delivery', 'Gift wrap', 'Handmade', 'Low stock', 'Recyclable'], cls: 'badges', label: 'Badges: New, Vegan, 20% off, Free delivery, Gift wrap, Handmade, Low stock, Recyclable' },
+    };
+
+    const stage = document.querySelector('.stage'), word = document.getElementById('word');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const hover = matchMedia('(hover: hover)');
+    const STATIC = { x: 0, y: 0, vx: 0, vy: 0, w: 0, invM: 0, invI: 0 };
+    let bodies = [], walls = {}, running = false, triggered = false, sleepCount = 0, visible = true, last = 0, resetAnim = null;
+    let pointer = null, prevPointer = null, grab = null;
+
+    // ---------- build the word ----------
+    function build(name) {
+      const p = PRESETS[name];
+      stop(); triggered = false; resetAnim = null; bodies = [];
+      word.className = 'word ' + p.cls; word.innerHTML = '';
+      word.setAttribute('aria-label', p.label);
+      const bits = p.badges ? p.badges.map((t) => make(t, 'bit badge')) : [...p.text].map((c) => c === ' ' ? document.createTextNode(' ') : make(c, 'bit'));
+      bits.forEach((b) => word.appendChild(b));
+      document.fonts.ready.then(() => requestAnimationFrame(measure));
+    }
+    function make(t, cls) { const s = document.createElement('span'); s.className = cls; s.textContent = t; s.setAttribute('aria-hidden', 'true'); return s; }
+
+    // Measure every piece where the browser laid it out, then hand it to the physics.
+    function measure() {
+      const host = stage.getBoundingClientRect(), box = word.getBoundingClientRect(), ctx = measure.ctx || (measure.ctx = document.createElement('canvas').getContext('2d'));
+      bodies = [...word.querySelectorAll('.bit')].map((el) => {
+        const r = el.getBoundingClientRect();
+        let ink = { l: 0, t: 0, w: r.width, h: r.height };
+        if (!el.classList.contains('badge')) {
+          // Use the glyph's ink box, not the line box, so letters rest on their real shape.
+          const cs = getComputedStyle(el), probe = document.createElement('i');
+          probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+          el.appendChild(probe); const base = probe.getBoundingClientRect().top - r.top; probe.remove();
+          ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const m = ctx.measureText(el.textContent);
+          const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+          if (w > 1 && h > 1) ink = { l: -m.actualBoundingBoxLeft, t: base - m.actualBoundingBoxAscent, w, h };
+        }
+        const cx = r.left - host.left + ink.l + ink.w / 2, cy = r.top - host.top + ink.t + ink.h / 2;
+        return makeBody(el, cx, cy, ink, r.left - box.left, r.top - box.top, el.classList.contains('badge'));   // base offset inside .word
+      });
+      walls = { floor: host.height - PHYS.inset, left: PHYS.inset, right: host.width - PHYS.inset, ceil: -host.height };
+    }
+
+    // A body is a handful of circles: a row for pills (a true capsule), a rounded box for letters.
+    // Circles are cheap to collide, and a box of them can tip over and then lie still instead of rolling.
+    function makeBody(el, x, y, ink, left, top, pill) {
+      const long = Math.max(ink.w, ink.h), short = Math.max(4, Math.min(ink.w, ink.h)), parts = [];
+      if (pill) {
+        const r = short / 2, n = Math.max(1, Math.round(long / short)), horiz = ink.w >= ink.h;
+        for (let i = 0; i < n; i++) {
+          const o = n === 1 ? 0 : -long / 2 + r + (i * (long - 2 * r)) / (n - 1);
+          parts.push(horiz ? { ox: o, oy: 0, r } : { ox: 0, oy: o, r });
+        }
+      } else {
+        const r = short * 0.3, nx = Math.max(2, Math.round(ink.w / (short * 0.6))), ny = Math.max(2, Math.round(ink.h / (short * 0.6)));
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+          if (i > 0 && i < nx - 1 && j > 0 && j < ny - 1) continue;   // outline only
+          parts.push({ ox: -ink.w / 2 + r + (i * (ink.w - 2 * r)) / (nx - 1), oy: -ink.h / 2 + r + (j * (ink.h - 2 * r)) / (ny - 1), r });
+        }
+      }
+      const R = Math.hypot(ink.w, ink.h) / 2;
+      const m = (ink.w * ink.h) / 1000, I = (m * (ink.w * ink.w + ink.h * ink.h)) / 12;
+      const originX = ink.l + ink.w / 2, originY = ink.t + ink.h / 2;
+      el.style.transformOrigin = `${originX}px ${originY}px`;
+      return { el, x, y, a: 0, vx: 0, vy: 0, w: 0, invM: 1 / m, invI: 1 / I, parts, R, x0: x, y0: y, ox: originX, oy: originY, left, top, home: { left, top } };
+    }
+
+    // ---------- physics ----------
+    const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+    function world(b, p) { const c = Math.cos(b.a), s = Math.sin(b.a); return [b.x + p.ox * c - p.oy * s, b.y + p.ox * s + p.oy * c]; }
+
+    function contact(A, B, nx, ny, cx, cy, pen) {
+      const rax = cx - A.x, ray = cy - A.y, rbx = cx - B.x, rby = cy - B.y;
+      const rvx = B.vx - B.w * rby - (A.vx - A.w * ray), rvy = B.vy + B.w * rbx - (A.vy + A.w * rax);
+      const vn = rvx * nx + rvy * ny;
+      if (vn < 0) {
+        const ran = cross(rax, ray, nx, ny), rbn = cross(rbx, rby, nx, ny);
+        const k = A.invM + B.invM + ran * ran * A.invI + rbn * rbn * B.invI;
+        const e = vn < -80 ? PHYS.restitution : 0;   // no bounce on resting contact, or the pile never settles
+        const j = (-(1 + e) * vn) / k;
+        impulse(A, B, nx * j, ny * j, rax, ray, rbx, rby);
+        let tx = rvx - vn * nx, ty = rvy - vn * ny; const tl = Math.hypot(tx, ty);
+        if (tl > 1e-6) {
+          tx /= tl; ty /= tl;
+          const rat = cross(rax, ray, tx, ty), rbt = cross(rbx, rby, tx, ty);
+          const kt = A.invM + B.invM + rat * rat * A.invI + rbt * rbt * B.invI;
+          const jt = Math.max(-PHYS.friction * j, Math.min(PHYS.friction * j, -(rvx * tx + rvy * ty) / kt));
+          impulse(A, B, tx * jt, ty * jt, rax, ray, rbx, rby);
+        }
+      }
+      const corr = (Math.max(pen - 0.3, 0) / (A.invM + B.invM)) * 0.5;
+      A.x -= nx * corr * A.invM; A.y -= ny * corr * A.invM; B.x += nx * corr * B.invM; B.y += ny * corr * B.invM;
+    }
+    function impulse(A, B, jx, jy, rax, ray, rbx, rby) {
+      A.vx -= jx * A.invM; A.vy -= jy * A.invM; A.w -= cross(rax, ray, jx, jy) * A.invI;
+      B.vx += jx * B.invM; B.vy += jy * B.invM; B.w += cross(rbx, rby, jx, jy) * B.invI;
+    }
+
+    function step(dt) {
+      const drag = Math.pow(1 - PHYS.airDrag, dt);
+      for (const b of bodies) { b.vy += PHYS.gravity * dt; b.vx *= drag; b.vy *= drag; b.w *= drag; }
+      if (grab) {
+        // Touch drag: steer the grabbed point towards the finger with a soft spring.
+        const b = grab.body, [px, py] = world(b, grab.local), rx = px - b.x, ry = py - b.y;
+        const want = POINTER.dragStiffness, dvx = (grab.tx - px) * want - (b.vx - b.w * ry), dvy = (grab.ty - py) * want - (b.vy + b.w * rx);
+        const k = b.invM + (rx * rx + ry * ry) * b.invI;
+        impulse(STATIC, b, (dvx / k) * 0.3, (dvy / k) * 0.3, 0, 0, rx, ry);
+      }
+      for (let it = 0; it < PHYS.iterations; it++) {
+        for (let i = 0; i < bodies.length; i++) {
+          const A = bodies[i];
+          for (const p of A.parts) {   // walls, floor and ceiling
+            const [x, y] = world(A, p);
+            if (y + p.r > walls.floor) contact(STATIC, A, 0, -1, x, walls.floor, y + p.r - walls.floor);
+            if (x - p.r < walls.left) contact(STATIC, A, 1, 0, walls.left, y, walls.left - (x - p.r));
+            if (x + p.r > walls.right) contact(STATIC, A, -1, 0, walls.right, y, x + p.r - walls.right);
+            if (y - p.r < walls.ceil) contact(STATIC, A, 0, 1, x, walls.ceil, walls.ceil - (y - p.r));
+          }
+          for (let j = i + 1; j < bodies.length; j++) {
+            const B = bodies[j], dx = B.x - A.x, dy = B.y - A.y, reach = A.R + B.R;
+            if (dx * dx + dy * dy > reach * reach) continue;
+            for (const pa of A.parts) {
+              const [ax, ay] = world(A, pa);
+              for (const pb of B.parts) {
+                const [bx, by] = world(B, pb), ex = bx - ax, ey = by - ay, d = Math.hypot(ex, ey), rr = pa.r + pb.r;
+                if (d >= rr || d < 1e-6) continue;
+                const nx = ex / d, ny = ey / d;
+                contact(A, B, nx, ny, ax + nx * pa.r, ay + ny * pa.r, rr - d);
+              }
+            }
+          }
+        }
+      }
+      for (const b of bodies) {
+        const v = Math.hypot(b.vx, b.vy); if (v > PHYS.maxSpeed) { b.vx *= PHYS.maxSpeed / v; b.vy *= PHYS.maxSpeed / v; }
+        b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt;
+      }
+    }
+
+    // Pointer sweep: every letter near the path the pointer took this frame gets pushed along it.
+    function push(dt) {
+      if (!pointer || !prevPointer) { prevPointer = pointer; return; }
+      const dx = pointer.x - prevPointer.x, dy = pointer.y - prevPointer.y, len = Math.hypot(dx, dy);
+      const from = prevPointer; prevPointer = pointer;
+      if (len < 0.5) return;
+      const ux = dx / len, uy = dy / len, speed = len / dt;
+      for (const b of bodies) {
+        const t = Math.max(0, Math.min(len, (b.x - from.x) * ux + (b.y - from.y) * uy));
+        const qx = from.x + ux * t, qy = from.y + uy * t;
+        if (Math.hypot(b.x - qx, b.y - qy) > b.R + POINTER.pushWidth / 2) continue;
+        const along = b.vx * ux + b.vy * uy, gain = (speed - along) * POINTER.transfer;
+        if (gain <= 0) continue;
+        b.vx += ux * gain; b.vy += uy * gain;
+        b.w += (cross(pointer.x - b.x, pointer.y - b.y, ux, uy) / (b.R * b.R)) * gain * POINTER.spin * 0.02;
+        wake();
+      }
+    }
+
+    function render() {
+      for (const b of bodies) b.el.style.transform = `translate(${b.left + b.x - b.x0}px, ${b.top + b.y - b.y0}px) rotate(${b.a}rad)`;
+    }
+
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+      if (resetAnim) {
+        const t = Math.min(1, (now - resetAnim.start) / 700), e = 1 - Math.pow(1 - t, 3);
+        for (const [b, s] of resetAnim.from) { b.x = s.x + (b.x0 - s.x) * e; b.y = s.y + (b.y0 - s.y) * e; b.a = s.a * (1 - e); }
+        render();
+        if (t === 1) { resetAnim = null; unlive(); return stop(); }
+        return requestAnimationFrame(frame);
+      }
+      push(dt);
+      const h = dt / PHYS.substeps; for (let i = 0; i < PHYS.substeps; i++) step(h);
+      render();
+      const calm = bodies.every((b) => Math.hypot(b.vx, b.vy) < PHYS.sleepSpeed && Math.abs(b.w) < 0.2);
+      sleepCount = calm && !grab ? sleepCount + 1 : 0;
+      if (sleepCount > PHYS.sleepFrames || !visible) return stop();   // nothing moves: stop all work until poked
+      requestAnimationFrame(frame);
+    }
+    function start() { if (running || !visible) return; running = true; sleepCount = 0; last = performance.now(); requestAnimationFrame(frame); }
+    function stop() { running = false; }
+    function wake() { if (triggered) start(); }
+
+    function live() { word.classList.add('live'); render(); }
+    function unlive() { word.classList.remove('live'); bodies.forEach((b) => (b.el.style.transform = '')); triggered = false; }
+
+    function drop() {
+      if (triggered || !bodies.length) return;
+      triggered = true; resetAnim = null; live();
+      const mid = walls.right / 2;
+      for (const b of bodies) {   // a nudge towards the middle and a little spin, so the fall is not a stiff block
+        b.vx = (mid - b.x) * 1.2 + (Math.random() - 0.5) * 240; b.vy = (Math.random() - 0.5) * 180; b.w = (Math.random() - 0.5) * 18;
+      }
+      start();
+    }
+    function shake() {
+      if (!triggered) return drop();
+      for (const b of bodies) { b.vy -= 700 + Math.random() * 600; b.vx += (Math.random() - 0.5) * 700; b.w += (Math.random() - 0.5) * 20; }
+      start();
+    }
+    function reset() {
+      if (!triggered) return;
+      resetAnim = { start: performance.now(), from: bodies.map((b) => [b, { x: b.x, y: b.y, a: Math.atan2(Math.sin(b.a), Math.cos(b.a)) }]) };
+      bodies.forEach((b) => { b.vx = b.vy = b.w = 0; });
+      running = false; start();
+    }
+
+    // ---------- input ----------
+    const local = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    stage.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !still.matches) drop(); });
+    stage.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') { pointer = local(e); wake(); }
+      else if (grab && e.pointerId === grab.id) { const p = local(e); grab.tx = p.x; grab.ty = p.y; }
+    });
+    stage.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') pointer = prevPointer = null; });
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !triggered) return;
+      const p = local(e); let best = null, bestD = POINTER.grabRadius;
+      for (const b of bodies) { const d = Math.hypot(b.x - p.x, b.y - p.y) - b.R * 0.5; if (d < bestD) { best = b; bestD = d; } }
+      if (!best) return;
+      const c = Math.cos(-best.a), s = Math.sin(-best.a), lx = p.x - best.x, ly = p.y - best.y;
+      grab = { id: e.pointerId, body: best, local: { ox: lx * c - ly * s, oy: lx * s + ly * c }, tx: p.x, ty: p.y };
+      stage.setPointerCapture(e.pointerId); stage.style.touchAction = 'none'; start();
+    });
+    const release = (e) => { if (grab && e.pointerId === grab.id) { grab = null; stage.style.touchAction = ''; } };
+    stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
+
+    // Touch screens have no hover: drop once the band is mostly in view.
+    new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        visible = en.isIntersecting;
+        if (visible && triggered) start();
+        if (en.intersectionRatio >= 0.6 && !hover.matches && !still.matches) setTimeout(drop, 1000);
+      }
+    }, { threshold: [0, 0.6] }).observe(stage);
+
+    document.getElementById('drop').onclick = drop;
+    document.getElementById('shake').onclick = shake;
+    document.getElementById('reset').onclick = reset;
+    document.querySelectorAll('[data-preset]').forEach((btn) => btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      build(btn.dataset.preset);
+    }));
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => build(document.querySelector('[data-preset][aria-pressed="true"]').dataset.preset), 200); });
+    document.querySelector('.hint').textContent = hover.matches ? 'Hover to drop' : 'Drag a letter';
+    build('wordmark');
+  </script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: ASCII receipt that prints as you scroll</title>
+  <style>
+    :root { --paper: #efece4; --ink: #202020; --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--paper); color: var(--ink); font: 18px/1.5 "Segoe UI Variable Display", "Helvetica Neue", Helvetica, sans-serif; overflow-x: clip; }
+    h1, h2 { font-weight: 600; font-size: clamp(2.2rem, 4.6vw, 4.4rem); line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+    p { max-width: 52ch; }
+    .tag { font: 14px/1.4 var(--mono); text-transform: uppercase; }
+    .pause { font: 12px/1 var(--mono); text-transform: uppercase; padding: 12px; border: 0; border-radius: 4px; background: #dedbd2; color: #202020; cursor: pointer; }
+    .pause[aria-pressed="true"]::after { content: "d"; }
+    :focus-visible { outline: 2px solid #c2500a; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+    .spacer { min-height: 60svh; padding: 12vh 5vw; }
+    .print { --row: 22px; --pace: 3; padding: 0 5vw; }              /* pace: rows of scrolling per printed row */
+    .pin { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; padding: 8vh 0; }
+    .side { display: grid; gap: 24px; }
+    .total { font-size: clamp(6rem, 15vw, 14rem); font-weight: 600; line-height: 1; letter-spacing: -0.04em; display: flex; }
+    .digit { height: 1em; overflow: hidden; font-variant-numeric: tabular-nums; }
+    .reel { display: block; transform: translateY(calc(var(--d, 0) * -1em)); transition: transform .7s cubic-bezier(.23, 1, .32, 1); }
+    .reel > span { display: block; height: 1em; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    .printer { position: relative; width: min(100%, 56ch); justify-self: center; font: 13px/var(--row) var(--mono); text-transform: uppercase; }
+    .paper { clip-path: inset(0 0 calc((1 - var(--q, 1)) * 100%) 0); }
+    .paper ul { list-style: none; padding: 0; }
+    .paper h3 { font: inherit; }
+    .line { display: flex; justify-content: space-between; height: var(--row); overflow: hidden; white-space: nowrap; padding: 0 1ch; position: relative; }
+    /* Frame and leaders are generated content: never copied, searched or picked up as row text. */
+    .line::before, .line::after { content: "|" / ""; opacity: .4; position: absolute; left: 0; }
+    .line::after { left: auto; right: 0; }
+    .line > * { padding: 0 1ch; }
+    .line.group { color: #5f5c55; }
+    .line > .fill { flex: 1; overflow: hidden; opacity: .4; padding: 0; }
+    .fill::before { content: "................................................................"; }
+    .rule { display: flex; height: var(--row); overflow: hidden; opacity: .4; }
+    .rule::before, .rule::after { content: "+"; }
+    .rule i { flex: 1; overflow: hidden; font-style: normal; }
+    .rule i::before { content: "--------------------------------------------------------------------------------"; }
+    .line.now { background: var(--ink); color: #fff; }
+    .line.now::before, .line.now::after, .line.now > .fill { opacity: 1; }
+    .head { display: none; position: absolute; left: -1ch; right: -1ch; top: calc(var(--q, 1) * 100%); height: 2px; background: var(--ink); opacity: clamp(0, calc((1 - var(--q, 1)) * 20), 1); }
+    .head::after { content: ""; position: absolute; top: -3px; width: 3ch; height: 8px; background: var(--ink); left: calc(var(--sweep, 0) * (100% - 3ch)); }
+
+    @media (max-width: 900px) { .pin { grid-template-columns: minmax(0, 1fr); } .printer { font-size: 12px; } }
+    @media (prefers-reduced-motion: no-preference) { .head { display: block; } }
+    /* Enough room: pin, keep the print head still and let the paper climb out of it. */
+    @media (min-width: 901px) and (min-height: 700px) and (prefers-reduced-motion: no-preference) {
+      .print { height: calc(100svh + var(--rows, 24) * var(--row) * var(--pace)); }
+      .pin { position: sticky; top: 0; height: 100svh; }
+      .paper { transform: translateY(calc((1 - var(--q, 1)) * 100%)); }
+      .head { top: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) { .reel { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="spacer"><p class="tag">Pattern demo</p><h1>Scroll to print the bill.</h1></div>
+    <section class="print">
+      <div class="pin">
+        <div class="side">
+          <h2>What a small launch really takes.</h2>
+          <p class="sr-only">Total: <span class="final"></span> hours.</p>
+          <div class="total" aria-hidden="true"></div>
+          <p class="tag" aria-hidden="true">Hours in total</p>
+        </div>
+        <div class="printer"><div class="paper"></div><div class="head" aria-hidden="true"></div></div>
+      </div>
+    </section>
+    <div class="spacer"><h2>And on to the next section.</h2></div>
+  </main>
+  <script>
+    const LEAD_ROWS = 5; // already printed when the section arrives, so it never looks empty
+    const BILL = [
+      { name: 'Discovery', items: [['Kick-off and goals', 3], ['Content inventory', 4], ['Site map', 2]] },
+      { name: 'Design', items: [['Type and colour', 4], ['Page layouts', 8], ['States and errors', 3]] },
+      { name: 'Build', items: [['Components', 9], ['Forms and email', 3], ['Search and sitemap', 2]] },
+      { name: 'Launch', items: [['Accessibility pass', 3], ['Redirects', 1], ['Monitoring', 2]] },
+    ];
+    const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+    const hidden = (n) => { n.setAttribute('aria-hidden', 'true'); return n; };
+    const rule = () => hidden(el('div', 'rule', el('i')));
+    const section = document.querySelector('.print'), pin = document.querySelector('.pin');
+    const printer = document.querySelector('.printer'), paper = document.querySelector('.paper');
+
+    paper.append(rule(), el('div', 'line', el('span', '', 'Estimate'), el('span', '', 'No. 0042')), rule());
+    for (const { name, items } of BILL) {
+      const sum = items.reduce((n, [, h]) => n + h, 0);
+      paper.append(
+        el('h3', 'line group', el('span', '', name), ' ', el('span', '', `${sum} hrs`)),
+        el('ul', '', ...items.map(([label, h]) => {
+          const li = el('li', 'line', el('span', '', label), hidden(el('span', 'fill')), el('span', '', `${h}`));
+          li.dataset.hours = h;
+          return li;
+        })),
+        hidden(el('div', 'line')),
+      );
+    }
+    paper.append(rule());
+
+    const rows = [...paper.querySelectorAll('.line, .rule')];
+    const total = rows.reduce((n, row) => n + (+row.dataset.hours || 0), 0);
+    const reels = [...String(total)].map(() => el('span', 'reel', ...[...'0123456789'].map((d) => el('span', '', d))));
+    section.style.setProperty('--rows', rows.length);
+    document.querySelector('.final').textContent = total;
+    document.querySelector('.total').append(...reels.map((r) => el('div', 'digit', r)));
+
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    function update() {
+      const box = section.getBoundingClientRect();
+      const raw = getComputedStyle(pin).position === 'sticky'
+        ? -box.top / (box.height - innerHeight)
+        : (innerHeight * 0.8 - printer.getBoundingClientRect().top) / printer.offsetHeight; // no pin: the head travels down the paper
+      const q = still.matches ? 1 : Math.min(1, Math.max(LEAD_ROWS / rows.length, raw));
+      printer.style.setProperty('--q', q);
+      printer.style.setProperty('--sweep', Math.abs(q * rows.length % 2 - 1)); // left to right, then back: one pass per row
+      let sum = 0, latest = null;
+      rows.forEach((row, i) => {
+        row.classList.remove('now');
+        if (i < Math.floor(q * rows.length) && row.dataset.hours) { sum += +row.dataset.hours; latest = row; }
+      });
+      if (q < 1) latest?.classList.add('now');
+      [...String(sum).padStart(reels.length, '0')].forEach((d, i) => reels[i].style.setProperty('--d', d));
+    }
+    addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', update);
+    still.addEventListener('change', update);
+    update();
+  </script>
+</body>
+</html>
