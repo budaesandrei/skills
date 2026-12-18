@@ -1,6 +1,6 @@
 ---
 name: design-signature
-description: A design direction and catalogue of interactive web effects - simulated matter the pointer can push, one object carried through the page as a story, a confident code-like voice - each with a build note and a working demo. Use when designing, building or restyling a website, landing page, portfolio, SaaS or app interface that should feel crafted rather than templated, when choosing motion or interaction, when making charts or dashboards feel alive, or when someone shares sites they like and wants that taste captured.
+description: A design direction and catalogue of interactive web effects - simulated matter the pointer can push, one object carried through the page as a story, a confident code-like voice - each with a build note and a working demo. Use when designing, building or restyling a website, landing page, portfolio, SaaS or app interface that should feel crafted rather than templated, when choosing motion or interaction, when making charts or dashboards feel alive, when designing chat or agent interfaces, or when someone shares sites they like and wants that taste captured.
 ---
 
 # Design signature
@@ -12,25 +12,29 @@ A direction for interfaces that feel built by hand, not generated: physical, res
 ## Principles
 
 1. **Smooth or nothing.** Performance is a pass/fail gate, not one factor among many. A beautiful effect that stutters makes the page worse than having no effect at all. Hold 60 fps on an ordinary laptop, load fast, scale the work down when frames run slow, and cut the effect if it still lags.
-2. **Simulated matter, drawn crisply.** Things behave like a physical system: fields, particles, fluids, springs, weight, friction. It should look like a precise simulation, not a craft object. Paper, tape, collage, rubber stamps and hourglasses read as twee; magnetic fields, particles and liquid read as alive.
+2. **Simulated matter, drawn crisply.** Things behave like a physical system: fields, particles, fluids, cloth, springs, weight, friction. Fluid and cloth that answer the hand are among the strongest moments available. It should look like a precise simulation, not a craft object: paper, tape, collage, rubber stamps and hourglasses that sit still read as twee. A hand-drawn look can work, but only if it keeps living (see [sketch-scene-hero](references/sketch-scene-hero.md)).
 3. **The pointer is a force.** It pushes, bends and pulls at a local spot, with a little lag, rather than just triggering a hover state.
 4. **One thing carries the story.** A single object or substance travels through the page and turns into each next section: particles regrouping, an object carried across every screen, a dive through the picture. No cuts and no plain fades between sections.
-5. **Space as navigation.** Where it suits, pages are places: rooms, doors, a desktop, a depth to travel into.
-6. **A confident technical voice.** Code references, mono type, console output, file-like labels and tilted isometric grids fit well. The point is technical confidence, not nostalgia: retro styling for its own sake does not help.
-7. **Spectacle may stand alone.** An effect does not have to depict the subject. Matching the subject is a bonus; quality and smoothness matter more.
+5. **Space as navigation.** Where it suits, pages are places: rooms, doors, a desktop, a city, a stack, a depth to travel into. Go all the way: entering the space beats tilting a picture of it.
+6. **A confident technical voice.** Code references, mono type, console output, build logs, file-like labels and tilted 45° isometric grids fit well. The point is technical confidence, not nostalgia: retro copied literally (an old desktop, as it was) only gets a smile. Retro rebuilt with fidelity old hardware never had, such as pixel art lit with modern glow, rain and smooth motion, is the target (see [neo-pixel-scene](references/neo-pixel-scene.md)).
+7. **Spectacle may stand alone.** An effect does not have to depict the subject. Matching the subject is a bonus; quality and smoothness matter more. A field of small glowing cells that the pointer disturbs is enough on its own; no clever rule is needed behind it.
+8. **Show the mechanism.** When a page explains how something works (a rate limiter, permissions, an agent's plan, a conversation's branches), make the mechanism visible and let people operate it. Things that can be grabbed, such as graph nodes, should be.
 
 ## Where it applies
 
 - **Marketing sites, portfolios, launches and brand stories:** the place for one large moment and the principles at full strength.
 - **Product UI, SaaS apps and dashboards:** usability wins. An effect earns its place only when it explains something: a beam that tips with the seat count, liquid that settles on the value, a deleted row you can watch go and come back. Decoration that only charms (a stamp, a glowing caret) does not. For any chart, read [ambient-data-motion](references/ambient-data-motion.md) first: motion on data must carry meaning and never fake a change.
+- **Chat and agent interfaces:** read [chat-interfaces](references/chat-interfaces.md). Get the baseline right, then make the chat distinctive through its structure (a visible plan, branches, agents at work), never by animating the text being read.
 
 ## Avoid
 
-- Frosted glass cards on drifting gradient blobs. Polished, but it now reads as generated.
+- Frosted glass cards on drifting gradient blobs. Polished, but it now reads as generated, in chat interfaces too.
+- The standard chat layout every assistant shares, with nothing of its own. Correct, but forgettable.
+- Motion on text someone is reading (words blooming, ink settling). It pulls the eye from the content.
 - Blur as a transition or depth effect.
 - Fade-and-slide-up reveals as the only motion idea. Acceptable as a baseline; never the signature.
 - Styles that are everywhere right now: generic 3D characters, conventional SaaS heroes, a CV with a cursor glow.
-- Handmade or editorial looks (collage, paper, tape, hanging posters) when the aim is this direction.
+- Handmade or editorial looks (collage, paper, tape, hanging posters) that sit still.
 - Anything heavy: large video or 3D loads, unthrottled particle counts, filters re-rendered every frame.
 
 ## Choosing
@@ -73,11 +77,28 @@ The "Requirements" in each note (reduced motion, keyboard, screen readers, touch
 | [sparkline-stat-card](references/sparkline-stat-card.md) | The figure leads, with a tone-on-tone sparkline in the card's lower part that lights once per refresh | Small | A grid of headline figures that each have a history |
 | [restless-gauge](references/restless-gauge.md) | A dial whose needle wobbles by the recent spread of readings, never across a limit | Small | One live reading against known limits |
 | [reactive-form-characters](references/reactive-form-characters.md) | Characters beside a form follow the cursor, look away when the password is shown, and react to errors and success | Medium | Sign-up or sign-in for a playful consumer brand |
+| [cloth-hero](references/cloth-hero.md) | A name printed on a sheet of cloth hanging from a rod; drag it, fling it, let it settle in a draught | Large | A personal or brand hero with one short name |
+| [fluid-smoke-hero](references/fluid-smoke-hero.md) | Real-time smoke behind the page, stirred by the pointer, bursting on click | Large | A dark hero where motion itself is the message |
+| [neon-cell-field](references/neon-cell-field.md) | A field of small glowing cells (Game of Life, spiral waves or a plain twinkle) that the pointer seeds and disturbs | Large | A dark hero or full-page texture with a technical voice |
+| [neo-pixel-scene](references/neo-pixel-scene.md) | A pixel-art night scene lit with modern neon glow, rain and reflections; the signs are the menu | Large | Portfolios and games-adjacent brands wanting retro without nostalgia |
+| [sketch-scene-hero](references/sketch-scene-hero.md) | A hand-drawn illustration that draws itself, then keeps living: birds loop, water drifts | Medium | Illustrators and warm brands, where a sketch suits the voice |
+| [isometric-feature-city](references/isometric-feature-city.md) | Product features as districts of a 45° isometric city; scroll moves the camera between them | Large | A feature tour with four to eight areas |
+| [exploded-stack](references/exploded-stack.md) | The product's architecture as an isometric stack whose layers separate as you scroll | Large | Explaining layers: platform, API, data, infrastructure |
+| [floorplan-walkthrough](references/floorplan-walkthrough.md) | A floor plan as the menu; a room click flies down into a 3D card-model room to look around | Large | Architecture, interiors, venues, or any site with a few "rooms" |
+| [terminal-render-hero](references/terminal-render-hero.md) | The page assembles itself from a build log | Medium | Developer tools and engineering portfolios |
+| [single-thread-story](references/single-thread-story.md) | One line travels down the page and becomes a chart, then the page's outline | Medium | A long read or story page that should keep the reader in a flow |
+| [token-bucket-explainer](references/token-bucket-explainer.md) | A rate limiter as a live bucket of tokens; fire requests and watch it drain and refill | Medium | Docs or product pages explaining limits, quotas or queues |
+| [force-graph-settings](references/force-graph-settings.md) | Roles and permissions as a spring graph you can toggle and tug | Medium | Access settings with a few roles and many permissions |
+| [agent-cursors](references/agent-cursors.md) | Named, coloured agent cursors drag marquee boxes that render into the page as each section scrolls in | Large | Agent, automation or AI-services sites |
+| [chat-interfaces](references/chat-interfaces.md) | The baseline every chat must get right, and how to make one distinctive | Rule | Any chat or assistant interface |
+| [agent-plan-rail](references/agent-plan-rail.md) | The agent's plan pinned above the composer as a live checklist; done work folds into a line threaded to its result | Medium | Agents that run multi-step tasks |
+| [branch-graph-chat](references/branch-graph-chat.md) | Edits create branches, shown as a draggable spring graph; drop a node in the ring to switch | Medium | Assistants where people explore alternatives |
+| [fluid-voice-chat](references/fluid-voice-chat.md) | Voice mode where a fluid reacts to both speakers, with captions and cards flowing into a transcript | Medium | Voice assistants |
 | [ambient-data-motion](references/ambient-data-motion.md) | The rule behind the charts above, with ideas for bars, donuts, maps, tables, heatmaps and scatter plots | Rule | Any chart or dashboard that should feel alive |
 
 Each note links to a self-contained demo in `demos/`. Open it in a browser to see the effect; settings are at the top of its script.
 
-**Goes together:** concentric-text-lens with scroll-dive-transition counts as one large moment, because the rings are the art you fly through. magnetic-filings, liquid-ink-scenes, particle-form-morph and scroll-dive-transition are each a site's one large moment: never two of them on a page. liquid-ink-scenes and liquid-toggle share one look (two flat colours, the same ink). lagging-spotlight, pixel-swirl-hover and crt-roll-bar share an old-screen look: one or two per page, and lagging-spotlight with crt-roll-bar on the same picture pairs well. The glyph-based patterns share a technical, editorial voice; on a warm, plain or traditional brand they can look borrowed.
+**Goes together:** concentric-text-lens with scroll-dive-transition counts as one large moment, because the rings are the art you fly through. magnetic-filings, liquid-ink-scenes, particle-form-morph and scroll-dive-transition are each a site's one large moment: never two of them on a page. liquid-ink-scenes and liquid-toggle share one look (two flat colours, the same ink). lagging-spotlight, pixel-swirl-hover and crt-roll-bar share an old-screen look: one or two per page, and lagging-spotlight with crt-roll-bar on the same picture pairs well. cloth-hero, fluid-smoke-hero, neon-cell-field, neo-pixel-scene, isometric-feature-city, floorplan-walkthrough and agent-cursors are also each a site's one large moment. exploded-stack and isometric-feature-city share the 45° grid and can sit on one site if only one leads. agent-plan-rail and branch-graph-chat fit in one chat. The glyph-based patterns share a technical, editorial voice; on a warm, plain or traditional brand they can look borrowed.
 
 ## Sites that show the direction
 

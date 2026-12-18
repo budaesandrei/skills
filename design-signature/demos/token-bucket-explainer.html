@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate limits · Parcelpoint API dashboard</title>
+<style>
+  :root {
+    --bg:#f5f5f2; --panel:#ffffff; --ink:#151517; --ink2:#46464c; --muted:#86868c; --line:#e3e2dd; --line2:#efeee9;
+    --tok:#151517; --ok:#1f8f55; --bad:#e0352b; --badbg:#fdeeec; --acc:#2747ff;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 var(--sans); color:var(--ink); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .demo-tag { margin:0; padding:7px 16px; font:12px/1.4 var(--mono); color:#a9a9ad; background:var(--ink); text-align:center; }
+  .demo-tag b { color:#fff; }
+  .mono { font-family:var(--mono); }
+
+  .app { display:grid; grid-template-columns:224px 1fr; min-height:calc(100vh - 33px); }
+  aside { border-right:1px solid var(--line); padding:18px 14px; background:#fafaf8; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:650; font-size:15px; padding:4px 8px 18px; }
+  .brand i { width:20px; height:20px; border-radius:5px; background:var(--ink); display:grid; place-items:center; }
+  .brand i::after { content:""; width:8px; height:8px; border:2px solid #fff; border-radius:2px; }
+  .env { display:flex; justify-content:space-between; font:12px/1 var(--mono); color:var(--ink2); border:1px solid var(--line); border-radius:7px; padding:9px 10px; margin:0 0 16px; background:#fff; }
+  .env b { color:var(--ok); font-weight:500; }
+  aside nav a { display:flex; align-items:center; gap:10px; padding:7px 9px; border-radius:6px; color:var(--ink2); text-decoration:none; }
+  aside nav a:hover { background:var(--line2); }
+  aside nav a[aria-current] { background:#fff; color:var(--ink); font-weight:550; box-shadow:0 0 0 1px var(--line); }
+  aside nav small { display:block; font:11px/1 var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin:18px 9px 8px; }
+
+  main { padding:26px 34px 40px; min-width:0; }
+  .crumbs { font:12px/1 var(--mono); color:var(--muted); }
+  .head { display:flex; align-items:flex-end; gap:16px; margin:10px 0 22px; flex-wrap:wrap; }
+  h1 { font-size:24px; letter-spacing:-.02em; margin:0; }
+  .head > div { flex:1 1 0; min-width:260px; }
+  .head p { margin:4px 0 0; color:var(--ink2); }
+  .status { contain:strict; width:272px; height:31px; font-size:12px !important; justify-content:center; margin-left:auto; display:inline-flex; align-items:center; gap:8px; font:12.5px/1 var(--mono); border:1px solid var(--line); background:#fff; border-radius:999px; padding:8px 12px; }
+  .status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--ok); }
+  .status.bad { border-color:#f3c2bd; background:var(--badbg); color:var(--bad); }
+  .status.bad::before { background:var(--bad); }
+
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .meter { display:grid; grid-template-columns:minmax(300px, 380px) 1fr; }
+  .left { padding:20px 22px 18px; border-right:1px solid var(--line); }
+  .nums { display:grid; grid-template-columns:repeat(3, auto); justify-content:space-between; gap:8px; margin-bottom:6px; }
+  .nums output { contain:strict; width:8ch; height:22px; }
+  .nums div { font:11px/1 var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.07em; }
+  .nums output, .nums span { display:block; margin-top:6px; font:600 22px/1 var(--mono); letter-spacing:-.03em; color:var(--ink); text-transform:none; font-variant-numeric:tabular-nums; }
+  .nums small { font-size:13px; font-weight:400; color:var(--muted); letter-spacing:0; }
+  .bucket { position:relative; outline:none; border-radius:8px; }
+  .bucket canvas { display:block; width:100%; height:280px; }
+  .formula { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:max-content; max-width:calc(100% - 8px);
+    background:var(--ink); color:#e7e7ea; font:12px/1.7 var(--mono); padding:12px 14px; border-radius:8px; white-space:pre; pointer-events:none;
+    visibility:hidden; box-shadow:0 14px 30px -14px rgba(0,0,0,.6); }
+  .bucket:hover .formula, .bucket:focus-visible .formula { visibility:visible; }
+  .formula .v { color:#fff; font-weight:600; } .formula .c { color:#8e8e96; }
+  .hint { font-size:12.5px; color:var(--muted); text-align:center; margin:6px 0 0; }
+
+  .right { padding:20px 22px; min-width:0; display:flex; flex-direction:column; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .controls h2 { font-size:13px; margin:0 8px 0 0; color:var(--ink2); font-weight:550; }
+  button { font:500 13.5px/1 var(--sans); color:var(--ink); background:#fff; border:1px solid #d2d1cb; border-radius:7px; padding:10px 13px; cursor:pointer; display:inline-flex; gap:8px; align-items:center; }
+  button:hover { background:#f6f6f3; }
+  button:active { transform:translateY(1px); }
+  button kbd { font:11px/1 var(--mono); color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:2px 4px; }
+  button[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button[aria-pressed="true"] kbd { color:#bbb; border-color:#444; }
+  .rate { contain:strict; width:24ch; height:14px; text-align:right; margin-left:auto; font:12px/1 var(--mono); color:var(--muted); }
+
+  .logbox { contain:strict; height:387px; margin-top:16px; }
+  /* request log: a grid of fixed-height rows with strict containment, so a new row never relayouts the page */
+  .lrow { display:grid; grid-template-columns:24% 38% 14% 1fr; align-items:center; height:39px; contain:strict; border-bottom:1px solid var(--line2); font:12.5px/1 var(--mono); font-variant-numeric:tabular-nums; }
+  .lrow > span { padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lrow.hd { height:30px; border-bottom-color:var(--line); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.07em; font-weight:500; }
+  .code { display:inline-block; padding:4px 6px; border-radius:4px; background:#e9f6ee; color:var(--ok); font-weight:600; }
+  .lrow.r429 { color:var(--bad); background:var(--badbg); }
+  .lrow.r429 .code { background:var(--bad); color:#fff; }
+  .lrow.r429.done { background:transparent; }
+  .cd { display:inline-block; contain:strict; width:20ch; height:13px; vertical-align:middle; }
+  .lrow.empty { display:block; height:80px; padding-top:32px; text-align:center; color:var(--muted); font-family:var(--sans); font-size:13px; }
+  .foot { margin-top:auto; padding-top:16px; display:flex; gap:22px; flex-wrap:wrap; font-size:12.5px; color:var(--ink2); }
+  .foot b { font:600 13px var(--mono); }
+
+  .below { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:14px; }
+  .below .card { padding:16px 18px; }
+  .below h3 { margin:0 0 6px; font-size:13px; color:var(--ink2); font-weight:550; }
+  .below p { margin:0; color:var(--muted); font-size:13px; }
+  .below code { font:12px var(--mono); color:var(--ink); background:var(--line2); padding:1px 5px; border-radius:4px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+
+  @media (max-width:900px) {
+    .app { grid-template-columns:1fr; } aside { display:none; }
+    main { padding:18px 14px 30px; }
+    .meter { grid-template-columns:1fr; } .left { border-right:0; border-bottom:1px solid var(--line); }
+    .below { grid-template-columns:1fr; }
+    .rate { margin-left:0; width:100%; }
+    .hide-s { display:none; }
+    .lrow { grid-template-columns:42% 20% 1fr; }
+    .status { margin-left:0; }
+  }
+</style>
+</head>
+<body>
+<p class="demo-tag"><b>Rate-limit meter</b> · fire requests at different speeds and watch the bucket drain and refill; hover the bucket for the formula.</p>
+<div class="app">
+  <aside>
+    <div class="brand"><i></i>Parcelpoint</div>
+    <div class="env"><span>Production</span><b>● live</b></div>
+    <nav aria-label="Dashboard">
+      <a href="#">Overview</a><a href="#">Shipments</a><a href="#">Webhooks</a>
+      <small>Developers</small>
+      <a href="#">API keys</a><a href="#" aria-current="page">Rate limits</a><a href="#">Logs</a><a href="#">Usage &amp; billing</a>
+    </nav>
+  </aside>
+
+  <main>
+    <div class="crumbs">Developers / API keys / sk_live_…4f2a</div>
+    <div class="head">
+      <div><h1>Rate limits</h1><p>Each key has a token bucket. Every request spends one token; tokens refill at a steady rate up to the capacity.</p></div>
+      <span class="status" id="status" role="status">Healthy · 30 tokens available</span>
+    </div>
+
+    <section class="card meter" aria-label="Token bucket for this key">
+      <div class="left">
+        <div class="nums">
+          <div>Tokens<output id="nTok" aria-live="off"><b id="nTokV" style="font-weight:inherit">30.00</b><small> /30</small></output></div>
+          <div>Refill<span>3.0<small> /s</small></span></div>
+          <div>Capacity<span>30</span></div>
+        </div>
+        <div class="bucket" id="bucket" tabindex="0" aria-describedby="formula">
+          <canvas id="cv" aria-hidden="true"></canvas>
+          <div class="formula" id="formula"></div>
+        </div>
+        <p class="hint">Each dot is one token. Hover or focus the bucket for the formula.</p>
+      </div>
+
+      <div class="right">
+        <div class="controls">
+          <h2>Send test requests</h2>
+          <button type="button" id="one">Single <kbd>1</kbd></button>
+          <button type="button" id="burst">Burst of 10 <kbd>2</kbd></button>
+          <button type="button" id="stream" aria-pressed="false">Stream 6/s <kbd>3</kbd></button>
+          <span class="rate" id="rate">0 req/s · last 5s</span>
+        </div>
+        <div class="logbox" role="table" aria-label="Recent test requests">
+          <div class="lrow hd" role="row"><span role="columnheader">Time</span><span role="columnheader" class="hide-s">Request</span><span role="columnheader">Status</span><span role="columnheader">Remaining</span></div>
+          <div id="log" role="rowgroup"><div class="lrow empty" role="row"><span role="cell">No requests yet. Send one to see it spend a token.</span></div></div>
+        </div>
+        <div class="foot"><span>Allowed <b id="cOk">0</b></span><span>Rejected (429) <b id="cBad">0</b></span><span>Headers <b class="mono" style="font-weight:400">x-ratelimit-remaining</b>, <b class="mono" style="font-weight:400">retry-after</b></span></div>
+      </div>
+    </section>
+
+    <div class="below">
+      <div class="card"><h3>Plan: Growth</h3><p>Capacity 30, refill 3 tokens per second, which is 180 requests a minute sustained with bursts up to 30.</p></div>
+      <div class="card"><h3>When you hit 429</h3><p>Wait for <code>retry-after</code> seconds before retrying. It is the time until the bucket holds one whole token.</p></div>
+      <div class="card"><h3>Need more?</h3><p>Scale raises capacity to 120 and refill to 12/s. Limits apply per key, not per account.</p></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const C = 30, RATE = 3;                 // capacity, tokens per second
+  const COLS = 6, ROWS = C / COLS;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv = document.getElementById('cv'), g = cv.getContext('2d'), bucket = document.getElementById('bucket');
+  const $ = id => document.getElementById(id);
+  const nTokV = $('nTokV').firstChild, formula = $('formula'), status = $('status'), log = $('log');
+
+  // State: tokens is exact at time t0 and derived for any later time.
+  let tok = C, t0 = performance.now(), okN = 0, badN = 0;
+  const tokensAt = t => Math.min(C, tok + RATE * (t - t0) / 1000);
+  function settle(t) { tok = tokensAt(t); t0 = t; }
+
+  // ---- geometry
+  let W = 0, H = 0, dpr = 1, slots = [], R = 7;
+  function layout() {
+    dpr = slowN > 20 ? 1 : Math.min(2, devicePixelRatio || 1);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const gap = Math.min(30, (W - 120) / COLS); R = Math.max(5, gap * .3);
+    const bw = gap * COLS, x0 = (W - bw) / 2 + gap / 2, yb = H - 34 - gap / 2;
+    slots = [];
+    for (let i = 0; i < C; i++) slots.push([x0 + (i % COLS) * gap, yb - Math.floor(i / COLS) * gap]);
+    geo = { gap, bw, top: yb - (ROWS - 1) * gap - gap * .9, bottom: H - 22, left: (W - bw) / 2 - 12, right: (W + bw) / 2 + 12 };
+    paintBase(); draw(performance.now());
+  }
+  let geo = {};
+
+  // static parts (walls, ticks, labels) are painted once per resize and blitted each frame
+  const base = document.createElement('canvas'), bg = base.getContext('2d');
+  function paintBase() {
+    base.width = cv.width; base.height = cv.height; const g = bg;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // bucket: open top, slightly tapered walls, crisp 1.5px line
+    const { left, right, top, bottom } = geo, taper = 10;
+    g.strokeStyle = '#151517'; g.lineWidth = 1.5; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(left - taper, top); g.lineTo(left, bottom); g.lineTo(right, bottom); g.lineTo(right + taper, top); g.stroke();
+    // capacity tick marks on the right wall: one per row of 6 tokens
+    g.fillStyle = '#86868c'; g.font = '10px ui-monospace, Consolas, monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (let r = 1; r <= ROWS; r++) {
+      const y = slots[(r - 1) * COLS][1];
+      g.fillRect(right + taper * (1 - (y - top) / (bottom - top)) + 4, y - .5, 6, 1);
+      g.fillText(String(r * COLS), right + taper * (1 - (y - top) / (bottom - top)) + 13, y);
+    }
+    // the refill tap
+    g.fillStyle = '#151517'; g.textAlign = 'center';
+    g.fillText(`+${RATE.toFixed(1)} tokens/s`, W / 2, top - 22);
+    g.fillRect(W / 2 - .75, top - 14, 1.5, 10);
+
+  }
+
+  // ---- transient visuals: tokens flying out, rejected flashes, popped dots
+  const flying = [], flashes = [], pops = [];
+  const ease = x => 1 - Math.pow(1 - x, 3);
+
+  function draw(t) {
+    const k = tokensAt(t), full = Math.floor(k + 1e-9), frac = k - full;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(base, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const { top, right } = geo;
+    for (let i = 0; i < C; i++) {
+      const [x, y] = slots[i];
+      g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
+      if (i < full) {
+        let s = 1; const p = pops.find(p => p.i === i);
+        if (p) s = 1 + .35 * (1 - ease(Math.min(1, (t - p.t) / 220)));
+        if (s !== 1) { g.beginPath(); g.arc(x, y, R * s, 0, Math.PI * 2); }
+        g.fillStyle = '#151517'; g.fill();
+      } else {
+        g.strokeStyle = '#d6d5cf'; g.lineWidth = 1; g.stroke();
+        if (i === full && frac > 0.001) {   // the token being refilled: a pie that completes at the refill rate
+          g.beginPath(); g.moveTo(x, y); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.closePath();
+          g.fillStyle = '#9b9ba2'; g.fill();
+          g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.strokeStyle = '#151517'; g.lineWidth = 1.2; g.stroke();
+        }
+      }
+    }
+    for (const f of flashes) {
+      const a = 1 - (t - f.t) / 600; if (a <= 0) continue;
+      const [x, y] = slots[Math.min(C - 1, full)];
+      g.beginPath(); g.arc(x, y, R + 4 + (1 - a) * 8, 0, Math.PI * 2); g.strokeStyle = `rgba(224,53,43,${a})`; g.lineWidth = 2; g.stroke();
+    }
+    for (const f of flying) {
+      const p = Math.min(1, (t - f.t) / 420), e = ease(p);
+      // a spent token lifts out of the bucket and shrinks away
+      const x = f.x + (right + 26 - f.x) * e * .6, y = f.y + (top - 40 - f.y) * e;
+      g.beginPath(); g.arc(x, y, Math.max(.1, R * (1 - p)), 0, Math.PI * 2); g.fillStyle = '#151517'; g.fill();
+    }
+  }
+
+  // ---- text that must always match the dots
+  const pathList = ['POST /v1/shipments', 'GET /v1/rates?to=GB', 'GET /v1/shipments/shp_8KQ2', 'POST /v1/labels', 'GET /v1/tracking/PP4471', 'PATCH /v1/shipments/shp_8KQ2'];
+  let pathI = 0;
+  const pending = [];   // 429 rows counting down their retry-after
+  const last = {};
+  const put = (el, key, v, prop = 'textContent') => { if (last[key] !== v) { last[key] = v; el[prop] = v; } };
+  function text(t) {
+    const showF = bucket.matches(':hover, :focus-visible'), k = tokensAt(t);
+    put(nTokV, 'n', k.toFixed(2), 'data');
+    const dt = (t - t0) / 1000, retry = k >= 1 ? 0 : (1 - k) / RATE;
+    put(status, 'c', k >= 1 ? 'status' : 'status bad', 'className');
+    put(status, 's', k >= 1 ? `Healthy · ${Math.floor(k)} token${Math.floor(k) === 1 ? '' : 's'} available` : `Throttled · next token in ${retry.toFixed(1)}s`);
+    if (showF) put(formula, 'f',
+`<span class="c">tokens = min(capacity, tokens₀ + rate × Δt)</span>
+       = min(${C}, ${tok.toFixed(2)} + ${RATE.toFixed(1)} × ${dt.toFixed(2)}s)
+       = <span class="v">${k.toFixed(2)}</span>
+<span class="c">request allowed if tokens ≥ 1, else 429</span>
+<span class="c">retry-after = (1 − tokens) ÷ rate</span>${k < 1 ? `
+       = (1 − ${k.toFixed(2)}) ÷ ${RATE.toFixed(1)} = <span class="v">${retry.toFixed(2)}s</span>` : ''}`, 'innerHTML');
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const p = pending[i], left = Math.max(0, p.until - t) / 1000;
+      const txt = left > 0 ? `retry-after ${left.toFixed(1)}s` : 'retry now';
+      if (p.last !== txt) p.cell.textContent = p.last = txt;
+      if (left === 0) { p.row.classList.add('done'); pending.splice(i, 1); }
+    }
+  }
+
+  // ---- requests
+  const stamps = [];
+  function request() {
+    const t = performance.now(); settle(t);
+    const ts = new Date(), time = ts.toTimeString().slice(0, 8) + '.' + String(ts.getMilliseconds()).padStart(3, '0');
+    const path = pathList[pathI++ % pathList.length];
+    const row = document.createElement('div'); row.className = 'lrow'; row.setAttribute('role', 'row');
+    if (log.querySelector('.empty')) log.textContent = '';
+    stamps.push(t);
+    if (tok >= 1) {
+      tok -= 1; okN++;
+      const [x, y] = slots[Math.floor(tok + 1e-9)];
+      if (!still) { flying.push({ x, y, t }); }
+      row.innerHTML = `<span role="cell">${time}</span><span role="cell" class="hide-s">${path}</span><span role="cell"><span class="code">200</span></span><span role="cell">${tok.toFixed(2)}</span>`;
+    } else {
+      badN++;
+      const retry = (1 - tok) / RATE;
+      if (!still) flashes.push({ t });
+      row.className = 'lrow r429';
+      row.innerHTML = `<span role="cell">${time}</span><span role="cell" class="hide-s">${path}</span><span role="cell"><span class="code">429</span></span><span role="cell"><span class="cd"></span></span>`;
+      pending.push({ row, cell: row.lastChild.firstChild, until: t + retry * 1000 });
+    }
+    newRows.prepend(row);   // written to the page in the next frame, so a burst costs one layout
+    wake();
+  }
+  const newRows = document.createDocumentFragment();
+  function flushRows() {
+    if (!newRows.firstChild) return;
+    log.prepend(newRows);
+    while (log.children.length > 9) { const r = log.lastElementChild; const j = pending.findIndex(p => p.row === r); if (j >= 0) pending.splice(j, 1); r.remove(); }
+    $('cOk').textContent = okN; $('cBad').textContent = badN;
+  }
+
+  let streamT = 0;
+  $('one').onclick = request;
+  $('burst').onclick = () => { for (let i = 0; i < 10; i++) request(); };
+  $('stream').onclick = () => {
+    const on = $('stream').getAttribute('aria-pressed') !== 'true';
+    $('stream').setAttribute('aria-pressed', String(on));
+    clearInterval(streamT); if (on) { request(); streamT = setInterval(request, 1000 / 6); }
+  };
+  addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '1') $('one').click(); else if (e.key === '2') $('burst').click(); else if (e.key === '3') $('stream').click();
+  });
+
+  // ---- frame loop: runs only while something changes, never when full and idle
+  let raf = 0, visible = true;
+  let slowN = 0, lastT = 0;
+  function frame(t) {
+    raf = 0;
+    // adaptive quality: sustained slow frames drop the canvas to 1x once, never back up
+    if (lastT && t - lastT > 24 && dpr > 1 && ++slowN > 20) layout();
+    lastT = t;
+    for (const a of [flying, flashes]) for (let i = a.length - 1; i >= 0; i--) if (t - a[i].t > (a === flying ? 420 : 600)) a.splice(i, 1);
+    // a dot pops when the refilling token completes
+    const k = tokensAt(t), whole = Math.floor(k + 1e-9);
+    if (whole > lastWhole && !still) pops.push({ i: whole - 1, t });
+    lastWhole = whole;
+    for (let i = pops.length - 1; i >= 0; i--) if (t - pops[i].t > 220) pops.splice(i, 1);
+    while (stamps.length && t - stamps[0] > 5000) stamps.shift();
+    put($('rate'), 'r', `${(stamps.length / 5).toFixed(1)} req/s · last 5s`);
+    flushRows();
+    if (visible) { draw(t); text(t); }
+    if (k < C || flying.length || flashes.length || pops.length || pending.length || stamps.length) wake();
+    else { tok = C; t0 = t; lastT = 0; }
+  }
+  let lastWhole = C;
+  function wake() { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
+  document.addEventListener('visibilitychange', wake);
+  bucket.addEventListener('pointerenter', () => text(performance.now()));
+  bucket.addEventListener('focus', () => text(performance.now()));
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) wake(); }).observe(cv);
+  new ResizeObserver(layout).observe(cv);
+  layout(); text(performance.now());
+})();
+</script>
+</body>
+</html>

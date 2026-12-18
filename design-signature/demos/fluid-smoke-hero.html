@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluid hero</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #0a0b0d;
+    --line: rgba(255,255,255,.08);
+    --text: #f1efe9;
+    --muted: #9b9a96;
+    --amber: #ff8a47;
+    --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+
+  .demo-note { position: relative; z-index: 2; font-size: 13px; color: var(--muted); padding: 10px 24px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; background: #0e0f12; }
+  .demo-note strong { color: var(--text); font-weight: 600; }
+
+  .hero { position: relative; min-height: min(900px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; touch-action: pan-y; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  nav, .copy, .stats { position: relative; z-index: 1; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; max-width: 1200px; width: 100%; margin: 0 auto; padding: 22px 24px; }
+  .logo { display: flex; gap: 10px; align-items: center; color: var(--text); text-decoration: none; font-weight: 650; font-size: 17px; letter-spacing: -.01em; }
+  .links { display: flex; gap: 28px; font-size: 14px; }
+  .links a, .signin { color: var(--muted); text-decoration: none; }
+  .links a:hover, .signin:hover { color: var(--text); }
+  .signin { font-size: 14px; }
+
+  .copy { margin: auto 0; padding: 40px 24px 56px; max-width: 1200px; width: 100%; align-self: center; }
+  .copy > * { max-width: 680px; }
+  .tag { font: 12.5px var(--mono); color: var(--muted); display: inline-flex; gap: 10px; align-items: center; border: 1px solid var(--line); background: rgba(10,11,13,.75); border-radius: 6px; padding: 6px 10px; }
+  .tag b { color: var(--amber); font-weight: 500; }
+  h1 { font-size: clamp(40px, 6.6vw, 84px); line-height: .98; letter-spacing: -.045em; font-weight: 650; margin: 22px 0 22px; }
+  .lede { font-size: clamp(16px, 1.7vw, 19px); line-height: 1.55; color: #b7b5af; margin: 0; max-width: 540px; }
+  .ctas { display: flex; gap: 12px; margin-top: 34px; flex-wrap: wrap; align-items: center; }
+  .btn { font: 600 15px var(--sans); border-radius: 8px; padding: 14px 20px; text-decoration: none; cursor: pointer; border: 0; display: inline-flex; gap: 10px; align-items: center; }
+  .btn-primary { background: var(--text); color: #0a0b0d; }
+  .btn-primary:hover { background: #fff; }
+  .btn-ghost { background: rgba(10,11,13,.6); color: var(--text); border: 1px solid rgba(255,255,255,.18); }
+  .btn-ghost:hover { border-color: rgba(255,255,255,.4); }
+  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+  .cmd { margin-top: 26px; font: 13px var(--mono); color: #8a8984; }
+  .cmd span { color: #6fd08c; }
+
+  .stats { border-top: 1px solid var(--line); background: rgba(10,11,13,.82); }
+  .stats ul { list-style: none; margin: 0 auto; padding: 18px 24px; max-width: 1200px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  .stats li { font-size: 13px; color: var(--muted); }
+  .stats b { display: block; font: 500 20px var(--mono); color: var(--text); margin-bottom: 4px; letter-spacing: -.02em; }
+
+  @media (max-width: 720px) {
+    .links, .signin { display: none; }
+    .stats ul { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="demo-note"><strong>Fluid hero</strong><span>Stir the smoke with the pointer; click to inject a burst.</span></div>
+
+<section class="hero" id="hero">
+  <canvas id="fluid" aria-hidden="true"></canvas>
+  <nav>
+    <a class="logo" href="#"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6.5 11 2l8 4.5v9L11 20l-8-4.5z" fill="none" stroke="#f1efe9" stroke-width="1.6"/><path d="M11 2v18M3 6.5l16 9M19 6.5l-16 9" stroke="#ff8a47" stroke-width="1.2"/></svg>Tessel</a>
+    <div class="links"><a href="#">Product</a><a href="#">Docs</a><a href="#">Pricing</a><a href="#">Changelog</a></div>
+    <a class="signin" href="#">Sign in</a>
+  </nav>
+  <div class="copy" id="copy">
+    <span class="tag"><b>v3.2</b> Live migration between regions</span>
+    <h1>Run every simulation on one GPU cloud.</h1>
+    <p class="lede">Tessel schedules fluid, cloth and particle workloads across thousands of GPUs, then streams the frames back while they are still warm.</p>
+    <div class="ctas">
+      <a class="btn btn-primary" href="#">Start free</a>
+      <a class="btn btn-ghost" href="#">Read the docs</a>
+    </div>
+    <p class="cmd">$ tessel run smoke.py --gpus 8 &nbsp;<span>✓ first frame in 41 ms</span></p>
+  </div>
+  <div class="stats">
+    <ul>
+      <li><b>41 ms</b>median first frame</li>
+      <li><b>12</b>regions</li>
+      <li><b>3.1M</b>GPU hours last month</li>
+      <li><b>99.98%</b>scheduler uptime</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+(() => {
+  const hero = document.getElementById('hero');
+  const canvas = document.getElementById('fluid');
+  const copy = document.getElementById('copy');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+  if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return; // the page still reads fine on plain black
+
+  // shaders -------------------------------------------------------------------
+  const VS = `#version 300 es
+  precision highp float;
+  uniform vec2 uTexel;
+  out vec2 vUv, vL, vR, vT, vB;
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vUv = p;
+    vL = p - vec2(uTexel.x, 0.); vR = p + vec2(uTexel.x, 0.);
+    vT = p + vec2(0., uTexel.y); vB = p - vec2(0., uTexel.y);
+    gl_Position = vec4(p * 2. - 1., 0., 1.);
+  }`;
+  const HEAD = `#version 300 es
+  precision highp float; precision highp sampler2D;
+  in vec2 vUv, vL, vR, vT, vB; out vec4 o;
+  `;
+  const FS = {
+    splat: `uniform sampler2D uTarget; uniform float uAspect, uRadius; uniform vec2 uPoint; uniform vec3 uValue;
+      void main() { vec2 p = vUv - uPoint; p.x *= uAspect; o = vec4(texture(uTarget, vUv).xyz + exp(-dot(p, p) / uRadius) * uValue, 1.); }`,
+    advect: `uniform sampler2D uVel, uSrc; uniform vec2 uSimTexel; uniform float uDt, uDiss;
+      void main() { vec2 c = vUv - uDt * texture(uVel, vUv).xy * uSimTexel; o = texture(uSrc, c) / (1. + uDiss * uDt); }`,
+    curl: `uniform sampler2D uVel;
+      void main() { o = vec4(.5 * (texture(uVel, vR).y - texture(uVel, vL).y - texture(uVel, vT).x + texture(uVel, vB).x), 0., 0., 1.); }`,
+    vorticity: `uniform sampler2D uVel, uCurl; uniform float uK, uDt;
+      void main() {
+        float L = texture(uCurl, vL).x, R = texture(uCurl, vR).x, T = texture(uCurl, vT).x, B = texture(uCurl, vB).x, C = texture(uCurl, vUv).x;
+        vec2 f = vec2(abs(T) - abs(B), abs(R) - abs(L));
+        f = f / (length(f) + 1e-4) * uK * C; f.y = -f.y;
+        o = vec4(clamp(texture(uVel, vUv).xy + f * uDt, -2000., 2000.), 0., 1.);
+      }`,
+    divergence: `uniform sampler2D uVel;
+      void main() {
+        vec2 C = texture(uVel, vUv).xy;
+        float L = vL.x < 0. ? -C.x : texture(uVel, vL).x, R = vR.x > 1. ? -C.x : texture(uVel, vR).x;
+        float T = vT.y > 1. ? -C.y : texture(uVel, vT).y, B = vB.y < 0. ? -C.y : texture(uVel, vB).y;
+        o = vec4(.5 * (R - L + T - B), 0., 0., 1.);
+      }`,
+    scale: `uniform sampler2D uSrc; uniform float uK; void main() { o = uK * texture(uSrc, vUv); }`,
+    jacobi: `uniform sampler2D uP, uDiv;
+      void main() { o = vec4(.25 * (texture(uP, vL).x + texture(uP, vR).x + texture(uP, vT).x + texture(uP, vB).x - texture(uDiv, vUv).x), 0., 0., 1.); }`,
+    project: `uniform sampler2D uP, uVel;
+      void main() { vec2 g = .5 * vec2(texture(uP, vR).x - texture(uP, vL).x, texture(uP, vT).x - texture(uP, vB).x); o = vec4(texture(uVel, vUv).xy - g, 0., 1.); }`,
+    display: `uniform sampler2D uDye; uniform vec4 uMask; uniform vec3 uC1, uC2, uBg;
+      void main() {
+        vec2 d = texture(uDye, vUv).xy;
+        // light the smoke from its own gradient so it reads as volume, not a glow
+        float l = dot(texture(uDye, vL).xy, vec2(1.)), r = dot(texture(uDye, vR).xy, vec2(1.));
+        float t = dot(texture(uDye, vT).xy, vec2(1.)), b = dot(texture(uDye, vB).xy, vec2(1.));
+        float shade = clamp(1. + (t - b + l - r) * .9, .75, 1.2);
+        vec3 col = (1. - exp(-d.x * 1.3)) * uC1 * .62 + (1. - exp(-d.y * 1.3)) * uC2 * .62;
+        vec2 q = max(uMask.xy - vUv, vUv - uMask.zw);
+        float inside = 1. - smoothstep(0., .08, max(q.x, q.y));
+        col *= shade * (1. - .55 * inside);
+        float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        o = vec4(uBg + col + (n - .5) / 255., 1.);
+      }`,
+  };
+  function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  const vs = compile(gl.VERTEX_SHADER, VS);
+  const P = {};
+  for (const k in FS) {
+    const p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, HEAD + FS[k])); gl.linkProgram(p);
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+    P[k] = { p, u };
+  }
+  // one call per pass: textures go to units in order, numbers to uniforms
+  function run(name, target, vals) {
+    const { p, u } = P[name];
+    gl.useProgram(p);
+    let unit = 0;
+    for (const k in vals) {
+      const v = vals[k], loc = u[k];
+      if (loc === undefined) continue;
+      if (v.tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v.tex); gl.uniform1i(loc, unit++); }
+      else if (typeof v === 'number') gl.uniform1f(loc, v);
+      else if (v.length === 2) gl.uniform2f(loc, v[0], v[1]);
+      else if (v.length === 3) gl.uniform3f(loc, v[0], v[1], v[2]);
+      else gl.uniform4f(loc, v[0], v[1], v[2], v[3]);
+    }
+    if (target) { gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.w, target.h); }
+    else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // render targets ----------------------------------------------------------------
+  const FMT = { rg: [gl.RG16F, gl.RG], r: [gl.R16F, gl.RED] };
+  function target(w, h, fmt) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, FMT[fmt][0], w, h, 0, FMT[fmt][1], gl.HALF_FLOAT, null);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    return { tex, fbo, w, h, texel: [1 / w, 1 / h] };
+  }
+  const free = t => { if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); } };
+  function pair(w, h, fmt, old) {
+    const d = { a: target(w, h, fmt), b: target(w, h, fmt), swap() { const t = this.a; this.a = this.b; this.b = t; } };
+    if (old) { run('scale', d.a, { uSrc: old.a, uK: 1 }); free(old.a); free(old.b); } // carry the old state over at the new size
+    return d;
+  }
+
+  // quality levels: step down when frames run slow, never back up ---------------------------
+  const LEVELS = [
+    { sim: 144, dye: 720, it: 20, dpr: 1.5 },
+    { sim: 112, dye: 512, it: 14, dpr: 1.25 },
+    { sim: 88, dye: 384, it: 10, dpr: 1 },
+    { sim: 64, dye: 256, it: 6, dpr: .75 },
+  ];
+  let level = 0, vel, dye, prs, div, crl, W = 0, H = 0;
+  function dims(base) { const a = W / H; return a >= 1 ? [Math.round(base * a), base] : [base, Math.round(base / a)]; }
+  function alloc() {
+    const L = LEVELS[level];
+    const dpr = Math.min(devicePixelRatio || 1, L.dpr);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const [sw, sh] = dims(L.sim), [dw, dh] = dims(L.dye);
+    vel = pair(sw, sh, 'rg', vel); dye = pair(dw, dh, 'rg', dye); prs = pair(sw, sh, 'r', prs);
+    free(div); free(crl); div = target(sw, sh, 'r'); crl = target(sw, sh, 'r');
+  }
+  let mask = [0, 0, 0, 0];
+  function layout() {
+    const r = hero.getBoundingClientRect();
+    W = r.width; H = r.height;
+    const c = copy.getBoundingClientRect(), kids = [...copy.children].map(e => e.getBoundingClientRect());
+    const right = Math.max(...kids.map(k => k.right));
+    mask = [(c.left - r.left) / W, 1 - (c.bottom - r.top) / H, (right - r.left) / W, 1 - (c.top - r.top) / H];
+    alloc();
+  }
+
+  // simulation ----------------------------------------------------------------
+  const C1 = [1, .5, .2], C2 = [.32, .46, 1], BG = [10 / 255, 11 / 255, 13 / 255];
+  const queue = [];
+  function splat(x, y, vx, vy, a, b, r) {
+    const aspect = W / H;
+    run('splat', vel.b, { uTarget: vel.a, uAspect: aspect, uRadius: r, uPoint: [x, y], uValue: [vx, vy, 0] }); vel.swap();
+    run('splat', dye.b, { uTarget: dye.a, uAspect: aspect, uRadius: r * 1.4, uPoint: [x, y], uValue: [a, b, 0] }); dye.swap();
+  }
+  function step(dt) {
+    const it = LEVELS[level].it, st = vel.a.texel;
+    for (const s of queue.splice(0)) splat(...s);
+    run('curl', crl, { uTexel: st, uVel: vel.a });
+    run('vorticity', vel.b, { uTexel: st, uVel: vel.a, uCurl: crl, uK: 12, uDt: dt }); vel.swap();
+    run('divergence', div, { uTexel: st, uVel: vel.a });
+    run('scale', prs.b, { uSrc: prs.a, uK: .8 }); prs.swap();
+    for (let i = 0; i < it; i++) { run('jacobi', prs.b, { uTexel: st, uP: prs.a, uDiv: div }); prs.swap(); }
+    run('project', vel.b, { uTexel: st, uP: prs.a, uVel: vel.a }); vel.swap();
+    run('advect', vel.b, { uVel: vel.a, uSrc: vel.a, uSimTexel: st, uDt: dt, uDiss: .55 }); vel.swap();
+    run('advect', dye.b, { uVel: vel.a, uSrc: dye.a, uSimTexel: st, uDt: dt, uDiss: .16 }); dye.swap();
+  }
+  function display() { run('display', null, { uTexel: dye.a.texel, uDye: dye.a, uMask: mask, uC1: C1, uC2: C2, uBg: BG }); }
+
+  // loop: only while visible and while the fluid is still moving ----------------------
+  let raf = 0, last = 0, onScreen = true, lastInput = performance.now(), seen = 0, slow = 0;
+  const ptr = { x: .5, y: .5, sx: .5, sy: .5, has: false, moved: false };
+  function frame(now) {
+    raf = 0;
+    if (!onScreen || document.hidden) { last = 0; return; }
+    const ms = last ? now - last : 16.7;
+    if (last) adapt(ms);
+    last = now;
+    const dt = Math.min(1 / 30, ms / 1000);
+    if (ptr.has) {
+      // the smoke follows a slightly lagging hand
+      const nx = ptr.sx + (ptr.x - ptr.sx) * .55, ny = ptr.sy + (ptr.y - ptr.sy) * .55;
+      const dx = nx - ptr.sx, dy = ny - ptr.sy, sp = Math.hypot(dx * W, dy * H);
+      if (sp > .3) {
+        const [sw, sh] = dims(LEVELS[level].sim), k = 1 / Math.max(dt, 1 / 120);
+        queue.push([nx, ny, dx * sw * k * 1.1, dy * sh * k * 1.1, Math.min(.16, sp * .006), 0, .0009]);   // the hand lays down amber; clicks bring the blue
+      }
+      ptr.sx = nx; ptr.sy = ny;
+    }
+    step(dt);
+    display();
+    if (now - lastInput > 12000) { last = 0; return; }   // dissipated to near-still: stop until stirred again
+    raf = requestAnimationFrame(frame);
+  }
+  function adapt(ms) {
+    if (level >= LEVELS.length - 1) return;
+    seen++; if (ms > 21) slow++;
+    if (seen >= 60) { if (slow > 8) { level++; alloc(); } seen = slow = 0; }   // more than one frame in eight dropped: step down for good
+  }
+  const wake = () => { if (!raf && !reduce) raf = requestAnimationFrame(frame); };
+
+  function uv(e) { const r = hero.getBoundingClientRect(); return [(e.clientX - r.left) / W, 1 - (e.clientY - r.top) / H]; }
+  hero.addEventListener('pointermove', e => {
+    if (reduce) return;
+    const [x, y] = uv(e);
+    if (!ptr.has) { ptr.sx = x; ptr.sy = y; ptr.has = true; }
+    ptr.x = x; ptr.y = y; lastInput = performance.now(); wake();
+  }, { passive: true });
+  hero.addEventListener('pointerleave', () => { ptr.has = false; });
+  hero.addEventListener('pointerdown', e => {
+    if (reduce || e.target.closest('a, button')) return;
+    const [x, y] = uv(e), [sw, sh] = dims(LEVELS[level].sim);
+    queue.push([x, y, 0, 0, 0, 1.3, .0014]);
+    for (let i = 0; i < 10; i++) {   // a ring of outward pushes: a burst, not a blob
+      const a = i / 10 * Math.PI * 2 + Math.random() * .3, r = .018;
+      queue.push([x + Math.cos(a) * r * H / W, y + Math.sin(a) * r, Math.cos(a) * sw * .9, Math.sin(a) * sh * .9, 0, .3, .0004]);
+    }
+    lastInput = performance.now(); wake();
+  });
+
+  new IntersectionObserver(([en]) => { onScreen = en.isIntersecting; if (onScreen) wake(); }).observe(hero);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  let rt = 0;
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); reduce ? display() : wake(); }, 150); });
+
+  // opening: a slow stroke across the page so the hero starts with smoke in it
+  layout();
+  const intro = [];
+  for (let i = 0; i < 16; i++) { const t = i / 15; intro.push([.12 + t * .8, .2 + Math.sin(t * 3.2) * .14 + t * .25, 120 * (1 - t * .3), 40 * Math.cos(t * 3), .22, t > .7 ? .18 : 0, .0016]); }
+  if (reduce) {
+    for (let i = 0; i < intro.length; i++) { queue.push(intro[i]); step(1 / 60); step(1 / 60); }
+    for (let i = 0; i < 90; i++) step(1 / 60);
+    display();
+  } else {
+    let i = 0;
+    const feed = setInterval(() => { if (i >= intro.length) return clearInterval(feed); queue.push(intro[i++]); lastInput = performance.now(); wake(); }, 45);
+  }
+})();
+</script>
+</body>
+</html>

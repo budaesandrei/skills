@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halden Studio: architecture and interiors</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f6f5f1;--ink:#1c1c1f;--muted:#6f6f75;--line:#d9d7cf;--blue:#2b59c3;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;--sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow:hidden}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+body.in #gl{cursor:grab} body.drag #gl{cursor:grabbing}
+header{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:18px 28px;pointer-events:none}
+header>*{pointer-events:auto}
+.word{font:650 19px var(--sans);letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.sub{font:12px var(--mono);color:var(--muted)}
+#back{margin-left:auto;font:13px var(--mono);background:#fff;color:var(--ink);border:1px solid var(--ink);border-radius:3px;padding:7px 12px;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+#back:hover{background:var(--ink);color:#fff}
+body.in #back,body.down #back{opacity:1;visibility:visible;transition:opacity .3s .3s}
+
+/* plan overlay: real buttons laid over the drawn rooms */
+#planui{position:fixed;inset:0;z-index:5;pointer-events:none;transition:opacity .4s}
+body.in #planui,body.down #planui,body.up #planui,body.walk #planui{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.room-btn{position:absolute;pointer-events:auto;background:transparent;border:0;padding:0;cursor:pointer;font:inherit;color:var(--ink);text-align:left}
+.room-btn>span{position:absolute;left:11%;bottom:14%;display:grid;gap:1px}
+.rn{font:13px var(--mono);color:var(--blue)}
+.rl{font:600 22px/1.15 var(--mono);letter-spacing:.08em}
+.rm{font:12px var(--mono);color:var(--muted)}
+.re{font:12px var(--mono);color:var(--blue);opacity:0;transition:opacity .2s}
+.room-btn:hover .re,.room-btn:focus-visible .re{opacity:1}
+.room-btn[data-room=studio]>span{left:auto;right:17%;bottom:8%}
+.room-btn[data-room=work]>span{left:34%;bottom:9%}
+.room-btn:focus-visible{outline:2px solid var(--blue);outline-offset:-10px}
+.note{position:absolute;left:0;top:0;font:11px var(--mono);color:#8a8984;white-space:nowrap;letter-spacing:.04em}
+.note.big{font:600 15px var(--mono);color:#6f6f75;letter-spacing:.08em}
+.key{position:fixed;left:28px;bottom:20px;z-index:5;font:12px/1.6 var(--mono);color:var(--muted);transition:opacity .3s}
+body:not(.plan) .key{opacity:0}
+
+/* hotspots in the room */
+#markers{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+.hs{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px;cursor:pointer;font:12px var(--mono);color:var(--ink);visibility:hidden;white-space:nowrap}
+.hs i{width:16px;height:16px;border-radius:50%;border:2px solid var(--blue);background:#fff;box-shadow:0 0 0 5px rgba(43,89,195,.14);flex:none;transition:background .15s,box-shadow .15s}
+.hs b{font-weight:500;background:#fff;border:1px solid var(--ink);border-radius:2px;padding:3px 7px}
+.hs.door b{background:var(--ink);color:#fff}
+.hs:hover i,.hs[aria-expanded="true"] i{background:var(--blue);box-shadow:0 0 0 7px rgba(43,89,195,.2)}
+
+/* room card */
+.card{position:fixed;left:24px;bottom:24px;z-index:8;width:min(340px,calc(100vw - 32px));background:#fff;border:1px solid var(--ink);border-radius:4px;padding:16px 18px 14px;
+  opacity:0;visibility:hidden;transform:translateY(10px);transition:opacity .2s,transform .2s,visibility 0s .2s}
+.card.on{opacity:1;visibility:visible;transform:none;transition:opacity .35s .1s,transform .45s cubic-bezier(.2,.8,.2,1) .1s,visibility 0s}
+.card .k{font:12px var(--mono);color:var(--muted)} .card .k b{color:var(--blue);font-weight:500}
+.card h2{font:650 28px/1.1 var(--sans);letter-spacing:-.03em;margin:2px 0 6px;outline:none}
+.card p{margin:0 0 10px;font-size:14px;line-height:1.45;color:#47474d}
+.card .hint{font:12px var(--mono);color:var(--muted);margin-bottom:6px}
+.card ul{list-style:none;margin:0 0 12px;padding:0;border-top:1px solid var(--line)}
+.card li button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 2px;font:14px var(--sans);color:var(--ink);cursor:pointer;text-align:left}
+.card li button::after{content:"";width:9px;height:9px;border-radius:50%;border:2px solid var(--blue);flex:none}
+.card li button:hover::after,.card li button[aria-expanded="true"]::after{background:var(--blue)}
+.walk{font:13px var(--mono);background:var(--ink);color:#fff;border:0;border-radius:3px;padding:8px 12px;cursor:pointer}
+.walk:hover{background:var(--blue)}
+
+/* content sheet */
+#sheet{position:fixed;z-index:9;top:0;right:0;bottom:0;width:min(460px,100vw);background:#fff;border-left:1px solid var(--ink);padding:78px 36px 36px;overflow:auto;
+  transform:translateX(102%);visibility:hidden;transition:transform .45s cubic-bezier(.4,0,.2,1),visibility 0s .45s}
+#sheet.open{transform:none;visibility:visible;transition:transform .55s cubic-bezier(.2,.85,.2,1),visibility 0s}
+.sh{display:flex;align-items:baseline;gap:12px;font:12px var(--mono);color:var(--muted);margin-bottom:8px}
+.sh b{color:var(--blue);font-weight:500}
+.sh button{margin-left:auto;font:13px var(--mono);border:0;background:none;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:2px}
+#sheet h3{font:650 30px/1.1 var(--sans);letter-spacing:-.03em;margin:0 0 14px;outline:none}
+#sheet p{margin:0 0 14px;color:#38383d}
+.work-list{list-style:none;margin:16px 0 0;padding:0}
+.work-list li{display:grid;grid-template-columns:72px 1fr;gap:16px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.work-list svg{width:72px;height:52px;border:1px solid var(--line);background:#fbfbf9}
+.work-list svg *{fill:none;stroke:var(--ink);stroke-width:1}
+.work-list h4{margin:0;font:600 16px var(--sans)}
+.work-list small{display:block;color:var(--muted);font-size:14px;line-height:1.4}
+.work-list em{font:normal 12px var(--mono);color:var(--muted)}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facts div{font:600 24px var(--mono);letter-spacing:-.03em}
+.facts small{display:block;font:400 13px var(--sans);color:var(--muted);letter-spacing:0}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.list li i{font-style:normal;color:var(--muted);text-align:right}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{padding:12px 0 12px 44px;border-top:1px solid var(--line);position:relative;counter-increment:s}
+.steps li::before{content:"0" counter(s);position:absolute;left:0;top:13px;font:13px var(--mono);color:var(--blue)}
+.steps strong{display:block;font-weight:600}
+.steps span{color:#47474d;font-size:15px}
+address{font-style:normal;color:#38383d;margin-bottom:14px}
+#sheet a{color:var(--blue)}
+form{display:grid;gap:10px}
+label{font:12px var(--mono);color:var(--muted);display:grid;gap:4px}
+input,textarea{font:15px var(--sans);padding:9px 10px;border:1px solid #bdbcb6;border-radius:3px;background:#fff;color:var(--ink)}
+textarea{min-height:96px;resize:vertical}
+form button{justify-self:start;font:500 14px var(--sans);background:var(--ink);color:#fff;border:0;border-radius:3px;padding:10px 16px;cursor:pointer}
+#sent{font:13px var(--mono);color:var(--blue);min-height:1.2em}
+
+.demo-tag{position:fixed;right:16px;bottom:14px;z-index:30;max-width:360px;font:12px/1.45 var(--mono);color:var(--muted);background:var(--bg);padding:7px 10px;border:1px solid var(--line);border-radius:3px;transition:opacity .3s}
+.demo-tag strong{color:var(--ink);font-weight:600}
+body:not(.plan) .demo-tag{opacity:0;pointer-events:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body.nogl .demo-tag::after{content:" (3D needs WebGL2; content still works.)"}
+
+@media (max-width:760px){
+  header{padding:12px 14px} .sub{display:none}
+  .rl{font-size:15px} .rn,.rm,.re{font-size:11px}
+  .room-btn>span{background:rgba(255,255,255,.9);padding:4px 6px;border-radius:2px}
+  .note{font-size:9px} .note.big{font-size:11px}
+  .card{left:8px;right:8px;bottom:8px;width:auto;padding:12px 14px 12px}
+  .card h2{font-size:22px} .card p:not(.hint){display:none}
+  .card li button{padding:6px 2px}
+  body.sheet .card{opacity:0;visibility:hidden}
+  #sheet{top:auto;height:64vh;width:100%;border-left:0;border-top:1px solid var(--ink);padding:18px 18px 28px;transform:translateY(102%)}
+  #sheet h3{font-size:24px}
+  .key,.demo-tag,.esc{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  #sheet,#sheet.open,.card,.card.on{transition:visibility 0s;transform:none}
+}
+</style>
+</head>
+<body class="plan">
+<header>
+  <a class="word" href="#" id="home">Halden Studio</a>
+  <span class="sub">Architecture &amp; interiors · Oslo</span>
+  <button id="back" type="button">← Back to plan <span class="esc" aria-hidden="true">(Esc)</span></button>
+</header>
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<nav id="planui" aria-label="Ground floor plan">
+  <button class="room-btn" data-room="work"><span><span class="rn">01</span><span class="rl">WORK</span><span class="rm">4 projects · 38.2 m²</span><span class="re">step inside →</span></span><i class="sr">: four selected projects</i></button>
+  <button class="room-btn" data-room="studio"><span><span class="rn">02</span><span class="rl">STUDIO</span><span class="rm">about us · 41.6 m²</span><span class="re">step inside →</span></span><i class="sr">: the people and how we work</i></button>
+  <button class="room-btn" data-room="meeting"><span><span class="rn">03</span><span class="rl">MEETING</span><span class="rm">contact · 22.0 m²</span><span class="re">step inside →</span></span><i class="sr">: contact and new projects</i></button>
+</nav>
+<div id="markers"></div>
+
+<section class="card" id="card-work" data-room="work" aria-labelledby="h-work" hidden>
+  <div class="k"><b>01</b> Work room · 38.2 m²</div>
+  <h2 id="h-work" tabindex="-1">Work</h2>
+  <p>Four recent projects on the wall, the one we are building on the table, twelve years of drawings in the drawers.</p>
+  <p class="hint">Drag to look around · or pick:</p>
+  <ul><li><button type="button" data-hs="pinup">Pin-up wall: selected work</button></li><li><button type="button" data-hs="table">Model table: on the table now</button></li><li><button type="button" data-hs="files">Flat files: drawings and press</button></li></ul>
+  <button type="button" class="walk" data-to="studio">Walk to the studio →</button>
+</section>
+<section class="card" id="card-studio" data-room="studio" aria-labelledby="h-studio" hidden>
+  <div class="k"><b>02</b> Studio · 41.6 m²</div>
+  <h2 id="h-studio" tabindex="-1">Studio</h2>
+  <p>Where the nine of us draw, at two rows of desks under the north light.</p>
+  <p class="hint">Drag to look around · or pick:</p>
+  <ul><li><button type="button" data-hs="window">North window: about the studio</button></li><li><button type="button" data-hs="desks">Desks: the team</button></li><li><button type="button" data-hs="shelf">Bookshelf: how we work</button></li></ul>
+  <button type="button" class="walk" data-to="meeting">Walk to the meeting room →</button>
+</section>
+<section class="card" id="card-meeting" data-room="meeting" aria-labelledby="h-meeting" hidden>
+  <div class="k"><b>03</b> Meeting room · 22.0 m²</div>
+  <h2 id="h-meeting" tabindex="-1">Meeting room</h2>
+  <p>Tell us about your project at the round table, or come and see us.</p>
+  <p class="hint">Drag to look around · or pick:</p>
+  <ul><li><button type="button" data-hs="round">Round table: start a project</button></li><li><button type="button" data-hs="board">Wall panel: visit us</button></li></ul>
+  <button type="button" class="walk" data-to="work">Walk to the work room →</button>
+</section>
+
+<aside id="sheet" aria-live="polite">
+  <article data-hs="pinup" aria-labelledby="t-pinup" hidden>
+    <div class="sh"><b>01</b> Work · pin-up wall <button type="button" class="close">Close</button></div>
+    <h3 id="t-pinup" tabindex="-1">Selected work</h3>
+    <p>Four recent projects. We take on six to eight a year, from single rooms to whole buildings, and stay on each from first sketch to handover.</p>
+    <ul class="work-list">
+      <li><svg viewBox="0 0 84 60" aria-hidden="true"><rect x="12" y="14" width="60" height="34"/><path d="M12 30h60M42 14v34M26 48v-8h8v8"/></svg><div><h4>Fjordhus</h4><small>A timber house on a steep plot, every room facing the water.</small><em>Bergen · 2025</em></div></li>
+      <li><svg viewBox="0 0 84 60" aria-hidden="true"><path d="M10 48h64M18 48V20l24-10 24 10v28M34 48V32h16v16"/></svg><div><h4>Vika Library Annex</h4><small>A reading room inserted into a 1930s tram depot.</small><em>Oslo · 2024</em></div></li>
+      <li><svg viewBox="0 0 84 60" aria-hidden="true"><circle cx="42" cy="30" r="18"/><path d="M24 30h36M42 12v36"/></svg><div><h4>Mørk Coffee Roasters</h4><small>Roastery, café and training kitchen around one round counter.</small><em>Trondheim · 2024</em></div></li>
+      <li><svg viewBox="0 0 84 60" aria-hidden="true"><rect x="10" y="12" width="28" height="36"/><rect x="46" y="12" width="28" height="36"/><path d="M38 30h8"/></svg><div><h4>Two Flats, One Stair</h4><small>Splitting a family house into two homes without moving the staircase.</small><em>Stavanger · 2023</em></div></li>
+    </ul>
+  </article>
+  <article data-hs="table" aria-labelledby="t-table" hidden>
+    <div class="sh"><b>01</b> Work · model table <button type="button" class="close">Close</button></div>
+    <h3 id="t-table" tabindex="-1">On the table: Fjordhus</h3>
+    <p>The blue block is the house; the white ones are its neighbours. The plot drops 11 metres to the fjord, so the house steps down it in three half-levels, each with its own view of the water.</p>
+    <div class="facts"><div>186<small>m² over 3 levels</small></div><div>32°<small>slope of the plot</small></div><div>14<small>months on site</small></div></div>
+    <p>Cross-laminated spruce, left unpainted inside. Model at 1:50 by Sara Nyström, cut from 2 mm card.</p>
+  </article>
+  <article data-hs="files" aria-labelledby="t-files" hidden>
+    <div class="sh"><b>01</b> Work · flat files <button type="button" class="close">Close</button></div>
+    <h3 id="t-files" tabindex="-1">Drawings and press</h3>
+    <p>Every project since 2014 is kept here as drawings, one drawer a year. Clients get a full set at handover.</p>
+    <ul class="list">
+      <li>Fjordhus, Nordic Timber Prize shortlist <i>2025</i></li>
+      <li>"Rooms that read", Arkform on the Vika annex <i>2024</i></li>
+      <li>Oslo City Building Award, honourable mention <i>2023</i></li>
+      <li>Young Practice of the Year, Norwegian Design Review <i>2019</i></li>
+    </ul>
+  </article>
+  <article data-hs="window" aria-labelledby="t-window" hidden>
+    <div class="sh"><b>02</b> Studio · north window <button type="button" class="close">Close</button></div>
+    <h3 id="t-window" tabindex="-1">A studio of nine</h3>
+    <p>Halden Studio was founded in 2014 by Ingrid Halden and Tomas Berg. We draw by hand first, build models for every project and keep the team small enough to share one long room with good north light.</p>
+    <div class="facts"><div>2014<small>founded</small></div><div>9<small>people</small></div><div>41<small>buildings completed</small></div></div>
+  </article>
+  <article data-hs="desks" aria-labelledby="t-desks" hidden>
+    <div class="sh"><b>02</b> Studio · desks <button type="button" class="close">Close</button></div>
+    <h3 id="t-desks" tabindex="-1">The team</h3>
+    <ul class="list">
+      <li>Ingrid Halden <i>founding partner</i></li><li>Tomas Berg <i>founding partner</i></li>
+      <li>Aisha Rahman <i>associate</i></li><li>Luca Ferri <i>project architect</i></li>
+      <li>Jonas Lie <i>architect</i></li><li>Mei Tanaka <i>architect</i></li>
+      <li>Petter Dahl <i>interiors</i></li><li>Sara Nyström <i>model maker</i></li>
+      <li>Hanne Moe <i>studio manager</i></li>
+    </ul>
+  </article>
+  <article data-hs="shelf" aria-labelledby="t-shelf" hidden>
+    <div class="sh"><b>02</b> Studio · bookshelf <button type="button" class="close">Close</button></div>
+    <h3 id="t-shelf" tabindex="-1">How we work</h3>
+    <ol class="steps">
+      <li><strong>Listen</strong><span>Two visits to you and your site before we draw a line. Two to three weeks.</span></li>
+      <li><strong>Sketch and model</strong><span>Three options by hand and in card, then one we develop together. Six weeks.</span></li>
+      <li><strong>Detail</strong><span>Drawings for permits and builders, every joint decided on paper. Three months.</span></li>
+      <li><strong>Build</strong><span>We stay on site weekly until handover, and come back after the first winter.</span></li>
+    </ol>
+  </article>
+  <article data-hs="round" aria-labelledby="t-round" hidden>
+    <div class="sh"><b>03</b> Meeting room · round table <button type="button" class="close">Close</button></div>
+    <h3 id="t-round" tabindex="-1">Start a project</h3>
+    <p>Tell us a little about it. We reply within two working days.</p>
+    <form id="form">
+      <label>Name<input name="name" autocomplete="name" required></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>About the project<textarea name="msg" required></textarea></label>
+      <button type="submit">Send</button>
+      <div id="sent" role="status"></div>
+    </form>
+  </article>
+  <article data-hs="board" aria-labelledby="t-board" hidden>
+    <div class="sh"><b>03</b> Meeting room · wall panel <button type="button" class="close">Close</button></div>
+    <h3 id="t-board" tabindex="-1">Visit us</h3>
+    <address>Halden Studio AS<br>Schweigaards gate 34<br>0191 Oslo, Norway<br><br><a href="mailto:hello@halden.example">hello@halden.example</a><br>+47 22 00 41 90</address>
+    <p>Visits by appointment, Tuesday to Thursday. Five minutes' walk from Oslo S; ring the bell marked Halden on the ground floor.</p>
+  </article>
+</aside>
+
+<div class="key">Ground floor · 1:100 · Click a room, or Tab to it and press Enter.</div>
+<div class="demo-tag"><strong>Floor plan, in 3D.</strong> Click a room to fly into it, drag to look around, open the blue markers, walk through the door.</div>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const WH = 3.0, EYE = 1.6, G0 = 0.012;                 // wall height, eye height, plan "flatness"
+const BG = [.965, .961, .945], INK = [.12, .12, .135], CARD = [.975, .972, .962], TOP = [.17, .17, .19],
+  LGT = [.86, .86, .85], ACC = [.17, .35, .76], GREY = [.9, .895, .885], FLOOR = [.99, .988, .982];
+
+const ROOMS = {
+  work:    {id: 1, rect: [.4, .4, 7.6, 6.0],   stand: [7.05, 5.45], yaw: -.82, pitch: -.12,  inn: [6.0, 5.5], out: [6.0, 6.7], next: 'studio'},
+  studio:  {id: 2, rect: [7.6, .4, 15.6, 5.2], stand: [8.95, 4.8], yaw: .85,  pitch: -.1,  inn: [9.0, 5.05], out: [9.0, 5.9], next: 'meeting'},
+  meeting: {id: 3, rect: [10.6, 5.2, 15.6, 9.6], stand: [10.98, 8.75], yaw: .84, pitch: -.16, inn: [11.0, 7.4], out: [10.0, 7.4], next: 'work'},
+};
+const VIA = {work: [[7.6, 6.75]], studio: [], meeting: [[7.8, 7.0]]};   // hall waypoints from this room to its next
+const HOTS = [
+  {id: 'pinup', room: 'work', p: [7.45, 1.62, 3.1], v: [5.0, 4.8], label: 'Pin-up wall'},
+  {id: 'table', room: 'work', p: [3.65, 1.3, 3.05], v: [4.6, 5.3], label: 'Model table'},
+  {id: 'files', room: 'work', p: [1.4, 1.05, 5.15], v: [4.2, 4.9], label: 'Flat files'},
+  {id: 'window', room: 'studio', p: [11.8, 1.7, .5], v: [11.2, 4.55], label: 'North window'},
+  {id: 'desks', room: 'studio', p: [10.7, 1.05, 2.25], v: [10.0, 4.6], label: 'Desks'},
+  {id: 'shelf', room: 'studio', p: [14.9, 1.5, 4.4], v: [12.0, 4.55], label: 'Bookshelf'},
+  {id: 'round', room: 'meeting', p: [13.1, 1.05, 7.4], v: [11.45, 8.45], label: 'Round table'},
+  {id: 'board', room: 'meeting', p: [13.1, 1.75, 5.32], v: [11.3, 6.45], label: 'Wall panel'},
+  {id: 'door-work', room: 'work', p: [6.0, 1.45, 6.0], label: 'Walk to the studio →', to: 'studio'},
+  {id: 'door-studio', room: 'studio', p: [9.0, 1.45, 5.2], label: 'Walk to the meeting room →', to: 'meeting'},
+  {id: 'door-meeting', room: 'meeting', p: [10.6, 1.45, 7.4], label: 'Walk to the work room →', to: 'work'},
+];
+
+// ================= geometry (built once) =================
+const T = [], L = [], PL = [], foot = [];   // triangles, lines, plan-only lines, floor footprints for baked AO
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vx = (arr, p, c, room) => arr.push(p[0], p[1], p[2], c[0], c[1], c[2], room);
+const seg = (arr, a, b, c = INK) => { vx(arr, a, c, 0); vx(arr, b, c, 0); };
+const LX = -.6, LZ = -.8;   // light from the north-west (the windows)
+const shade = n => n[1] > .5 ? 1 : n[1] < -.5 ? .76 : .855 + .13 * Math.max(0, n[0] * LX + n[2] * LZ);
+const mulc = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+function poly(pts, col, n, ao, room = 0) {   // convex polygon, wound to face n
+  let q = pts;
+  if (dot(cross(sub(q[1], q[0]), sub(q[2], q[0])), n) < 0) q = [...q].reverse();
+  const s = shade(n), cs = q.map(p => mulc(typeof col === 'function' ? col(p) : col, s * (ao ? ao(p) : 1)));
+  for (let i = 1; i < q.length - 1; i++) { vx(T, q[0], cs[0], room); vx(T, q[i], cs[i], room); vx(T, q[i + 1], cs[i + 1], room); }
+}
+// a vertical prism over a convex footprint: the workhorse for walls, furniture, cylinders
+function prism(fp, y0, y1, o = {}) {
+  const n = fp.length, col = o.c || CARD, cx = fp.reduce((s, p) => s + p[0], 0) / n, cz = fp.reduce((s, p) => s + p[1], 0) / n;
+  const ao = y0 === 0 && !o.noAo ? p => p[1] < 1e-6 ? .84 : 1 : null;
+  poly(fp.map(p => [p[0], y1, p[1]]), o.top || col, [0, 1, 0]);
+  if (y0 > 0) poly(fp.map(p => [p[0], y0, p[1]]), col, [0, -1, 0]);
+  for (let i = 0; i < n; i++) {
+    const a = fp[i], b = fp[(i + 1) % n], m = [(a[0] + b[0]) / 2 - cx, 0, (a[1] + b[1]) / 2 - cz];
+    let nn = [b[1] - a[1], 0, -(b[0] - a[0])]; if (dot(nn, m) < 0) nn = mulc(nn, -1);
+    const l = Math.hypot(nn[0], nn[2]); nn = [nn[0] / l, 0, nn[2] / l];
+    poly([[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], col, nn, ao);
+    if (!o.noLines) {
+      seg(L, [a[0], y1, a[1]], [b[0], y1, b[1]]);
+      if (y0 > 0 || o.base) seg(L, [a[0], y0, a[1]], [b[0], y0, b[1]]);
+      if (!o.round) seg(L, [a[0], y0, a[1]], [a[0], y1, a[1]]);
+    }
+  }
+  if (y0 === 0 && o.fs !== 0) {
+    const xs = fp.map(p => p[0]), zs = fp.map(p => p[1]);
+    foot.push([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), o.fs || .2]);
+  }
+}
+const box = (x0, y0, z0, x1, y1, z1, o) => prism([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], y0, y1, o);
+const circle = (cx, cz, r, n, a0 = 0) => Array.from({length: n}, (_, i) => [cx + r * Math.cos(a0 + i / n * 6.2832), cz + r * Math.sin(a0 + i / n * 6.2832)]);
+const cyl = (cx, cz, r, n, y0, y1, o = {}) => prism(circle(cx, cz, r, n), y0, y1, {round: true, ...o});
+function boxR(cx, cz, w, d, y0, y1, rot, o) {   // rotated box
+  const c = Math.cos(rot), s = Math.sin(rot);
+  prism([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, z]) => [cx + x * c - z * s, cz + x * s + z * c]), y0, y1, o);
+}
+function ball(cx, cy, cz, r, col = CARD) {   // low-poly sphere: white card trees, as in a real model
+  const la = 5, lo = 9, P = (i, j) => { const t = i / la * Math.PI, f = j / lo * 6.2832; return [cx + r * Math.sin(t) * Math.cos(f), cy + r * Math.cos(t), cz + r * Math.sin(t) * Math.sin(f)]; };
+  for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) {
+    const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), m = [(a[0] + c[0]) / 2 - cx, (a[1] + c[1]) / 2 - cy, (a[2] + c[2]) / 2 - cz];
+    const l = Math.hypot(...m), n = m.map(v => v / l), s = .78 + .22 * Math.max(0, n[1] * .6 + n[0] * LX * .5 + n[2] * LZ * .5);
+    const q = i === 0 ? [a, b, c] : i === la - 1 ? [a, b, d] : [a, b, c, d];
+    let qq = q; if (dot(cross(sub(q[1], q[0]), sub(q[2], q[0])), n) < 0) qq = [...q].reverse();
+    for (let k = 1; k < qq.length - 1; k++) { vx(T, qq[0], mulc(col, s), 0); vx(T, qq[k], mulc(col, s), 0); vx(T, qq[k + 1], mulc(col, s), 0); }
+  }
+}
+
+// ---- walls: solid runs plus sill/lintel pieces around openings [from, to, sill, head]
+function wall(along, fixed, from, to, t, openings = []) {
+  const piece = (a, b, y0, y1, top) => along === 'x' ? box(a, y0, fixed - t / 2, b, y1, fixed + t / 2, {top, fs: .2}) : box(fixed - t / 2, y0, a, fixed + t / 2, y1, b, {top, fs: .2});
+  let s = from;
+  for (const [a, b, sill, head] of openings.sort((p, q) => p[0] - q[0])) {
+    if (a > s) piece(s, a, 0, WH, TOP);
+    if (sill > 0) piece(a, b, 0, sill, LGT);
+    if (head < WH) piece(a, b, head, WH, LGT);      // pale lintel tops read as openings in the plan
+    if (sill > 0) {                                  // glazing bars, and the plan's three-line window symbol
+      const k = Math.ceil((b - a) / 1.05);
+      for (let i = 1; i < k; i++) { const m = a + (b - a) * i / k; along === 'x' ? box(m - .02, sill, fixed - .03, m + .02, head, fixed + .03, {fs: 0}) : box(fixed - .03, sill, m - .02, fixed + .03, head, m + .02, {fs: 0}); }
+      for (const d of [-.05, 0, .05]) along === 'x' ? seg(PL, [a, .06, fixed + d], [b, .06, fixed + d]) : seg(PL, [fixed + d, .06, a], [fixed + d, .06, b]);
+    }
+    s = b;
+  }
+  if (to > s) piece(s, to, 0, WH, TOP);
+}
+const W1 = [.45, 2.55], OUT = .2, INN = .12;
+wall('x', .4, .3, 15.7, OUT, [[1.3, 3.0, ...W1], [4.2, 6.2, ...W1], [8.8, 10.8, ...W1], [12.4, 14.4, ...W1]]);
+wall('x', 9.6, .3, 15.7, OUT, [[7.2, 8.1, 0, 2.3]]);
+wall('z', .4, .5, 9.5, OUT, [[1.9, 4.2, ...W1]]);
+wall('z', 15.6, .5, 9.5, OUT, [[1.4, 3.6, ...W1], [6.0, 8.2, ...W1]]);
+wall('z', 7.6, .5, 5.94, INN);
+wall('x', 6.0, .5, 7.66, INN, [[5.6, 6.4, 0, 2.2]]);
+wall('x', 5.2, 7.66, 15.5, INN, [[8.6, 9.4, 0, 2.2]]);
+wall('z', 10.6, 5.26, 9.5, INN, [[7.0, 7.8, 0, 2.2]]);
+wall('z', 4.8, 6.06, 9.5, INN, [[6.4, 7.2, 0, WH], [8.6, 9.2, 0, 2.2]]);
+wall('z', 2.6, 6.06, 9.5, INN, [[8.6, 9.2, 0, 2.2]]);
+
+// ---- doors: open leaves plus dashed swing arcs in the plan
+function arc(cx, cz, r, a0, a1, y, dashed) {
+  let d = a1 - a0; if (d > Math.PI) d -= 6.2832; if (d < -Math.PI) d += 6.2832;
+  const n = 24;
+  for (let i = 0; i < n; i++) { if (dashed && i % 2) continue; const t0 = a0 + d * i / n, t1 = a0 + d * (i + 1) / n; seg(PL, [cx + r * Math.cos(t0), y, cz + r * Math.sin(t0)], [cx + r * Math.cos(t1), y, cz + r * Math.sin(t1)]); }
+}
+function door(x, y, w, vertical, dir, hinge) {   // same arguments as the 2D plan
+  [x, y, w] = [x / 100, y / 100, w / 100];
+  if (!vertical) {
+    const hx = hinge ? x + w : x, ez = y + dir * w;
+    box(hx - .025, 0, Math.min(y, ez), hx + .025, 2.18, Math.max(y, ez), {c: GREY, fs: 0});
+    arc(hx, y, w, Math.atan2(ez - y, 0), Math.atan2(0, (hinge ? x : x + w) - hx), .06, true);
+  } else {
+    const hy = hinge ? y + w : y, ex = x + dir * w;
+    box(Math.min(x, ex), 0, hy - .025, Math.max(x, ex), 2.18, hy + .025, {c: GREY, fs: 0});
+    arc(x, hy, w, Math.atan2(0, ex - x), Math.atan2((hinge ? y : y + w) - hy, 0), .06, true);
+  }
+}
+door(560, 600, 80, false, -1, 0); door(860, 520, 80, false, 1, 1); door(1060, 700, 80, true, 1, 0);
+door(720, 960, 90, false, -1, 1); door(480, 860, 60, true, -1, 0); door(260, 860, 60, true, 1, 1);
+
+// ---- 01 work room: model table, stools, pin-up wall, flat files
+box(1.7, .86, 2.5, 5.9, .92, 3.6, {fs: .12}); box(1.9, 0, 2.6, 2.0, .86, 3.5); box(5.6, 0, 2.6, 5.7, .86, 3.5);
+box(3.1, .92, 2.72, 4.4, .945, 3.38, {c: GREY});
+box(3.45, .945, 2.88, 3.85, 1.12, 3.2, {c: ACC, top: ACC}); box(3.5, 1.12, 2.92, 3.75, 1.24, 3.12, {c: ACC, top: ACC});
+box(3.95, .945, 2.8, 4.25, 1.04, 3.05); box(3.2, .945, 3.22, 3.4, 1.0, 3.34); box(4.0, .945, 3.15, 4.3, 1.08, 3.33);
+box(2.2, .92, 2.8, 2.6, 1.2, 3.2); box(2.7, .92, 2.95, 2.9, 1.36, 3.15); box(4.8, .92, 2.7, 5.3, 1.05, 3.0); box(5.0, .92, 3.12, 5.45, 1.15, 3.42);
+for (let i = 0; i < 5; i++) { const x = 2.11 + i * .84; box(x - .17, 0, 2.17, x + .17, .65, 2.45); box(x - .17, 0, 3.65, x + .17, .65, 3.93); }
+const sketches = [
+  [[.1, .3, .9, .3], [.1, .3, .1, .8], [.9, .3, .9, .8], [.1, .8, .5, .95], [.5, .95, .9, .8], [.4, .3, .4, .55], [.4, .55, .55, .55], [.55, .55, .55, .3]],
+  [[.1, .15, .9, .15], [.1, .85, .9, .85], [.1, .15, .1, .85], [.9, .15, .9, .85], [.5, .15, .5, .85], [.1, .5, .9, .5], [.3, .5, .3, .85]],
+  [[.5, .1, .5, .9], [.15, .5, .85, .5]],
+  [[.08, .2, .45, .2], [.45, .2, .45, .85], [.45, .85, .08, .85], [.08, .85, .08, .2], [.55, .2, .92, .2], [.92, .2, .92, .85], [.92, .85, .55, .85], [.55, .85, .55, .2], [.45, .5, .55, .5]],
+];
+[.65, 1.95, 3.25, 4.55].forEach((z0, i) => {
+  box(7.48, 1.1, z0, 7.54, 2.1, z0 + 1.0, {fs: 0});
+  const P = (u, v) => [7.475, 1.15 + v * .9, z0 + .05 + u * .9];
+  for (const [u0, v0, u1, v1] of sketches[i]) seg(L, P(u0, v0), P(u1, v1));
+  if (i === 2) for (let k = 0; k < 28; k++) { const a = k / 28 * 6.2832, b = (k + 1) / 28 * 6.2832; seg(L, P(.5 + .3 * Math.cos(a), .5 + .36 * Math.sin(a)), P(.5 + .3 * Math.cos(b), .5 + .36 * Math.sin(b))); }
+});
+box(.8, 0, 4.7, 2.0, .9, 5.6);
+for (const y of [.3, .6]) seg(L, [.8, y, 4.695], [2.0, y, 4.695]);
+for (const y of [.15, .45, .75]) seg(L, [1.3, y, 4.695], [1.5, y, 4.695]);
+
+// ---- 02 studio: two rows of desks, chairs, bookshelf, white model trees
+for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+  const x = 8.3 + c * 1.5, z = 1.1 + r * 1.7;
+  box(x, .72, z, x + 1.2, .76, z + .6, {fs: .12}); box(x + .04, 0, z + .04, x + .08, .72, z + .56); box(x + 1.12, 0, z + .04, x + 1.16, .72, z + .56);
+  box(x + .4, .76, z + .1, x + .82, 1.06, z + .13, {c: GREY});
+  const cx = x + .6, cz = z + .88, a = r * 4 + c === 0 ? {c: ACC, top: ACC} : {};
+  box(cx - .03, 0, cz - .03, cx + .03, .42, cz + .03, {fs: .15}); box(cx - .22, .42, cz - .22, cx + .22, .47, cz + .22, a); box(cx - .22, .47, cz + .17, cx + .22, .9, cz + .22, a);
+}
+box(15.44, 0, 3.7, 15.5, 2.1, 5.1); box(14.9, 0, 3.7, 15.44, 2.1, 3.73); box(14.9, 0, 5.07, 15.44, 2.1, 5.1);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+[0, .42, .84, 1.26, 1.68, 2.07].forEach((y, k) => {
+  box(14.9, k ? y : 0, 3.73, 15.44, y + (k ? .03 : .08), 5.07, {fs: 0});
+  if (k === 5) return;
+  for (let z = 3.76; z < 5.0;) {
+    const w = .03 + rnd() * .04, h = .2 + rnd() * .14, gap = rnd() < .08 ? .12 : .004;
+    if (z + w > 5.04) break;
+    const g = .82 + rnd() * .14, col = rnd() < .025 ? ACC : [g, g * .995, g * .985];
+    box(15.43 - .2 - rnd() * .06, y + (k ? .03 : .08), z, 15.43, y + (k ? .03 : .08) + h, z + w, {c: col, top: col, noLines: true, fs: 0});
+    z += w + gap;
+  }
+});
+cyl(15.05, .95, .17, 10, 0, .42, {c: GREY}); ball(15.05, .85, .95, .38);
+cyl(8.1, 4.75, .15, 10, 0, .38, {c: GREY}); ball(8.1, .78, 4.75, .34);
+
+// ---- 03 meeting room: round table, chairs, pendant, credenza, wall panel
+cyl(13.1, 7.4, .7, 36, .72, .76, {fs: 0}); cyl(13.1, 7.4, .06, 10, 0, .72, {fs: 0}); cyl(13.1, 7.4, .34, 20, 0, .03, {fs: .2, noLines: true});
+for (let i = 0; i < 6; i++) {
+  const a = i / 6 * 6.2832 + .5, cx = 13.1 + Math.cos(a) * 1.02, cz = 7.4 + Math.sin(a) * 1.02, bx = 13.1 + Math.cos(a) * 1.22, bz = 7.4 + Math.sin(a) * 1.22;
+  boxR(cx, cz, .44, .44, .42, .47, a); boxR(bx, bz, .05, .44, .47, .88, a); boxR(cx, cz, .05, .05, 0, .42, a, {fs: .14});
+}
+seg(L, [13.1, WH, 7.4], [13.1, 1.98, 7.4]); cyl(13.1, 7.4, .3, 24, 1.92, 1.98);
+box(11.1, 0, 9.05, 15.1, .75, 9.5);
+box(11.6, .75, 9.15, 11.95, 1.05, 9.4); box(12.1, .75, 9.2, 12.25, 1.25, 9.35); box(14.2, .75, 9.12, 14.8, .85, 9.42, {c: GREY});
+box(11.8, 1.0, 5.26, 14.4, 2.3, 5.31, {fs: 0});
+{ const P = (u, v) => [11.85 + u * 2.5, 1.05 + v * 1.2, 5.315];
+  for (const [u0, v0, u1, v1] of [[.06, .1, .94, .1], [.94, .1, .94, .9], [.94, .9, .06, .9], [.06, .9, .06, .1], [.3, .1, .3, .9], [.06, .55, .3, .55], [.6, .1, .6, .55], [.3, .55, .94, .55], [.42, .7, .52, .7]]) seg(L, P(u0, v0), P(u1, v1));
+  seg(L, [12.6, 1.4, 5.32], [12.9, 1.75, 5.32]); }
+
+// ---- hall, stair and WC
+{ const cx = 6.9, cz = 8.7, r0 = .78, r1 = .9, n = 16, h = 1.05;   // curved reception counter
+  for (let i = 0; i < n; i++) {
+    const a0 = Math.PI + i / n * Math.PI, a1 = Math.PI + (i + 1) / n * Math.PI;
+    const o0 = [cx + r1 * Math.cos(a0), cz + r1 * Math.sin(a0)], o1 = [cx + r1 * Math.cos(a1), cz + r1 * Math.sin(a1)], i0 = [cx + r0 * Math.cos(a0), cz + r0 * Math.sin(a0)], i1 = [cx + r0 * Math.cos(a1), cz + r0 * Math.sin(a1)];
+    prism([o0, o1, i1, i0], 0, h, {round: true, fs: .05});
+  }
+  for (const a of [Math.PI, 2 * Math.PI]) seg(L, [cx + r0 * Math.cos(a), 0, cz], [cx + r0 * Math.cos(a), h, cz]);
+  for (const a of [Math.PI, 2 * Math.PI]) seg(L, [cx + r1 * Math.cos(a), 0, cz], [cx + r1 * Math.cos(a), h, cz]);
+}
+for (let k = 0; k < 10; k++) box(.6, 0, 9.0 - .3 * k, 2.4, .27 * (k + 1), 9.3 - .3 * k, {fs: .2});
+seg(PL, [1.5, .06, 9.3], [1.5, .06, 6.5]); seg(PL, [1.4, .06, 6.64], [1.5, .06, 6.5]); seg(PL, [1.6, .06, 6.64], [1.5, .06, 6.5]);
+box(3.5, 0, 6.45, 3.9, .42, 7.05); box(3.45, 0, 6.08, 3.95, .85, 6.3); box(3.0, 0, 9.05, 3.6, .85, 9.5);
+
+// ---- dimensions and north arrow (plan only)
+const dimH = (x1, x2, z) => { seg(PL, [x1, .06, z], [x2, .06, z]); seg(PL, [x1, .06, z - .06], [x1, .06, z + .06]); seg(PL, [x2, .06, z - .06], [x2, .06, z + .06]); };
+dimH(.4, 7.6, .14); dimH(7.6, 15.6, .14);
+seg(PL, [15.86, .06, .4], [15.86, .06, 9.6]); seg(PL, [15.8, .06, .4], [15.92, .06, .4]); seg(PL, [15.8, .06, 9.6], [15.92, .06, 9.6]);
+seg(PL, [15.0, .06, 6.1], [15.14, .06, 6.5]); seg(PL, [15.14, .06, 6.5], [15.0, .06, 6.4]); seg(PL, [15.0, .06, 6.4], [14.86, .06, 6.5]); seg(PL, [14.86, .06, 6.5], [15.0, .06, 6.1]);
+
+// ---- floors with baked contact shadows: darken near every wall and floor-standing footprint
+function floor(x0, z0, x1, z1, room) {
+  const st = .2, nx = Math.max(1, Math.round((x1 - x0) / st)), nz = Math.max(1, Math.round((z1 - z0) / st)), near = foot.filter(f => f[0] < x1 + 1 && f[2] > x0 - 1 && f[1] < z1 + 1 && f[3] > z0 - 1);
+  const ao = (x, z) => { let k = 1; for (const f of near) { const dx = Math.max(f[0] - x, 0, x - f[2]), dz = Math.max(f[1] - z, 0, z - f[3]), d = Math.hypot(dx, dz); if (d < 1.2) k *= 1 - f[4] * Math.exp(-d / .22); } return k; };
+  const A = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz; A.push([x, 0, z, ao(x, z)]); }
+  const col = p => mulc(FLOOR, p[3]);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = A[j * (nx + 1) + i], b = A[j * (nx + 1) + i + 1], c = A[(j + 1) * (nx + 1) + i + 1], d = A[(j + 1) * (nx + 1) + i];
+    for (const p of [a, c, b, a, d, c]) vx(T, p, col(p), room);
+  }
+}
+floor(.4, .4, 7.6, 6.0, 1); floor(7.6, .4, 15.6, 5.2, 2); floor(10.6, 5.2, 15.6, 9.6, 3);
+floor(4.8, 6.0, 7.6, 9.6, 0); floor(7.6, 5.2, 10.6, 9.6, 0); floor(.4, 6.0, 2.6, 9.6, 0); floor(2.6, 6.0, 4.8, 9.6, 0);
+// site: paper-coloured ground with a faint drafting grid
+for (const p of [[-40, -.02, -40], [-40, -.02, 50], [56, -.02, 50], [-40, -.02, -40], [56, -.02, 50], [56, -.02, -40]]) vx(T, p, BG, 0);
+const GRID = [.905, .9, .885];
+for (let k = -20; k <= 36; k++) seg(L, [k, -.01, -20], [k, -.01, 30], GRID);
+for (let k = -20; k <= 30; k++) seg(L, [-20, -.01, k], [36, -.01, k], GRID);
+
+// ================= WebGL2 =================
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', {antialias: true, alpha: false, powerPreference: 'high-performance'});
+let prog, vaos, U;
+if (gl) {
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec3 aP; in vec3 aC; in float aR;
+uniform mat4 uVP; uniform float uGrow; uniform vec3 uEye;
+out vec3 vC; out float vR; out float vD;
+void main(){ vec3 p = aP; p.y *= uGrow; gl_Position = uVP * vec4(p, 1.); vC = aC; vR = aR; vD = length(p.xz - uEye.xz); }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float;
+in vec3 vC; in float vR; in float vD;
+uniform vec3 uBg; uniform float uHover; uniform float uAlpha;
+out vec4 o;
+void main(){
+  vec3 c = vC;
+  if (vR > .5 && abs(vR - uHover) < .5) c *= vec3(.93, .955, 1.);
+  c = mix(c, uBg, smoothstep(16., 55., vD));
+  o = vec4(c, uAlpha);
+}`));
+  gl.bindAttribLocation(prog, 0, 'aP'); gl.bindAttribLocation(prog, 1, 'aC'); gl.bindAttribLocation(prog, 2, 'aR');
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw gl.getProgramInfoLog(prog);
+  U = {}; for (const n of ['uVP', 'uGrow', 'uEye', 'uBg', 'uHover', 'uAlpha']) U[n] = gl.getUniformLocation(prog, n);
+  const mk = data => {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+    return {vao, n: data.length / 7};
+  };
+  vaos = {t: mk(T), l: mk(L), p: mk(PL)};
+  gl.useProgram(prog); gl.uniform3fv(U.uBg, BG);
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(BG[0], BG[1], BG[2], 1);
+} else document.body.classList.add('nogl');
+
+// ================= camera =================
+const D2R = Math.PI / 180;
+function persp(fov, a, n, f) { const t = 1 / Math.tan(fov * D2R / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; }
+function viewM(c) {
+  const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+  const r = [cy, 0, sy], f = [sy * cp, sp, -cy * cp], u = cross(r, f), e = [c.x, c.y, c.z];
+  return [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, e), -dot(u, e), dot(f, e), 1];
+}
+function mul(a, b) { const o = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[i + k * 4] * b[k + j * 4]; o[i + j * 4] = s; } return o; }
+function vpOf(c) {
+  const near = Math.max(.03, (c.y - WH - .05) * .5 * Math.max(.2, -Math.sin(c.pitch)));
+  return mul(persp(c.fov, W / H, near, 160), viewM(c));
+}
+function project(M, p) {
+  const w = M[3] * p[0] + M[7] * p[1] + M[11] * p[2] + M[15];
+  if (w < .05) return null;
+  return [((M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12]) / w * .5 + .5) * W, (.5 - (M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13]) / w * .5) * H];
+}
+let W = innerWidth, H = innerHeight;
+function planCam() {
+  const t = Math.tan(20 * D2R), mob = W < 760, tall = W / H < .85;   // portrait screens get the plan turned a quarter, east up
+  const across = tall ? 11.0 : 17.6, up = tall ? 17.0 : 11.6;
+  const h = Math.max(up / (2 * t), across / (2 * t * W / H));
+  const shift = (mob ? 24 : 30) / H * 2 * h * t;     // centre the plan below the header
+  return tall ? {x: 8.1 + shift, y: h, z: 5.0, yaw: Math.PI / 2, pitch: -Math.PI / 2, fov: 40, grow: G0}
+    : {x: 8.1, y: h, z: 5.0 - shift, yaw: 0, pitch: -Math.PI / 2, fov: 40, grow: G0};
+}
+const roomFov = () => W / H < .8 ? 74 : W / H < 1.3 ? 62 : 52;
+function roomCam(k) { const r = ROOMS[k]; return {x: r.stand[0], y: EYE, z: r.stand[1], yaw: r.yaw, pitch: r.pitch, fov: roomFov(), grow: 1}; }
+
+let cam = planCam();
+let mode = 'plan', room = null, fl = null, wk = null;
+let ty = 0, tp = 0, vY = 0, vP = 0, keys = {}, dragging = null, glide = null;
+const lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const ease = s => s < .5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2;
+const bez = (a, b, c, d, u) => { const v = 1 - u; return v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d; };
+
+// one continuous move: a bezier for position, each other channel on its own window of the same clock
+function fly(Tg, kind, done) {
+  const S = {...cam};
+  const P = kind === 'down'
+    ? [[S.x, S.y, S.z], [lerp(S.x, Tg.x, .5), S.y * .72, lerp(S.z, Tg.z, .5)], [Tg.x, Tg.y + 4.6, Tg.z], [Tg.x, Tg.y, Tg.z]]
+    : [[S.x, S.y, S.z], [S.x, S.y + 4.6, S.z], [lerp(S.x, Tg.x, .5), Tg.y * .72, lerp(S.z, Tg.z, .5)], [Tg.x, Tg.y, Tg.z]];
+  const win = kind === 'down' ? {yaw: [.05, .7], pitch: [.42, 1], grow: [.06, .58], fov: [.35, 1]} : {yaw: [.3, .95], pitch: [0, .58], grow: [.42, .94], fov: [0, .65]};
+  fl = {S, Tg, P, win, done, t0: performance.now(), dur: RM.matches ? 0 : kind === 'down' ? 2400 : 2000, dy: wrap(Tg.yaw - S.yaw)};
+  kick();
+}
+function stepFly(now) {
+  const s = fl.dur ? Math.min(1, (now - fl.t0) / fl.dur) : 1, u = ease(s), {S, Tg, P, win} = fl;
+  cam = {x: bez(P[0][0], P[1][0], P[2][0], P[3][0], u), y: bez(P[0][1], P[1][1], P[2][1], P[3][1], u), z: bez(P[0][2], P[1][2], P[2][2], P[3][2], u),
+    yaw: S.yaw + fl.dy * sst(...win.yaw, u), pitch: lerp(S.pitch, Tg.pitch, sst(...win.pitch, u)),
+    grow: lerp(S.grow, Tg.grow, sst(...win.grow, u)), fov: lerp(S.fov, Tg.fov, sst(...win.fov, u))};
+  if (s >= 1) { const d = fl.done; fl = null; cam = {...Tg}; d(); }
+}
+// walking between rooms: a Catmull-Rom path at eye height, the gaze following the path then settling
+function walkTo(k) {
+  if (mode !== 'room' || !ROOMS[k]) return;
+  glide = null;
+  const A = ROOMS[room], B = ROOMS[k];
+  const pts = [[cam.x, cam.z], A.inn, A.out, ...VIA[room], B.out, B.inn, B.stand];
+  const pp = [pts[0], ...pts, pts[pts.length - 1]], smp = [];
+  for (let i = 1; i < pp.length - 2; i++) for (let j = 0; j < 24; j++) {
+    const t = j / 24, p0 = pp[i - 1], p1 = pp[i], p2 = pp[i + 1], p3 = pp[i + 2], cr = (a, b, c, d) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    smp.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])]);
+  }
+  smp.push(B.stand);
+  const cum = [0]; for (let i = 1; i < smp.length; i++) cum.push(cum[i - 1] + Math.hypot(smp[i][0] - smp[i - 1][0], smp[i][1] - smp[i - 1][1]));
+  const len = cum[cum.length - 1];
+  wk = {smp, cum, len, to: k, t0: performance.now(), dur: RM.matches ? 0 : Math.min(5200, Math.max(2600, len / 2.3 * 1000)), y0: cam.yaw, p0: cam.pitch, gy: cam.yaw, last: performance.now()};
+  setMode('walk'); closeSheet(false); showCard(null);
+  kick();
+}
+function stepWalk(now) {
+  const s = wk.dur ? Math.min(1, (now - wk.t0) / wk.dur) : 1, u = ease(s), d = u * wk.len, {smp, cum} = wk, dt = Math.min(.05, (now - wk.last) / 1000);
+  wk.last = now;
+  let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+  const f = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]), x = lerp(smp[i - 1][0], smp[i][0], f), z = lerp(smp[i - 1][1], smp[i][1], f);
+  const ah = smp[Math.min(smp.length - 1, i + 8)], tgt = Math.hypot(ah[0] - x, ah[1] - z) > .05 ? Math.atan2(ah[0] - x, -(ah[1] - z)) : wk.gy;
+  wk.gy += wrap(tgt - wk.gy) * (1 - Math.exp(-dt * 5));
+  const B = ROOMS[wk.to];
+  let yaw = wk.y0 + wrap(wk.gy - wk.y0) * sst(0, .2, u); yaw += wrap(B.yaw - yaw) * sst(.74, 1, u);
+  const pitch = lerp(lerp(wk.p0, -.03, sst(0, .2, u)), B.pitch, sst(.74, 1, u));
+  cam = {...cam, x, z, y: EYE + Math.sin(d * 2.2) * .012 * Math.sin(u * Math.PI), yaw, pitch};
+  if (s >= 1) { const k = wk.to; wk = null; cam = roomCam(k); arrive(k, false); history.replaceState(history.state, '', '#' + k); }
+}
+
+// ================= render loop (runs only while something moves) =================
+let raf = 0, last = 0, dprScale = 1;
+const frames = [];
+const LEVELS = [1, .8, .66, .5];
+let level = 0;
+function kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+function frame() {
+  raf = 0; const now = performance.now();
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  let active = false;
+  if (fl) { stepFly(now); active = true; }
+  else if (wk) { stepWalk(now); active = true; }
+  else if (mode === 'room') active = look(dt, now);
+  draw();
+  if (mode === 'room' || mode === 'walk') placeMarkers();
+  if (active) { adapt(dt); raf = requestAnimationFrame(frame); }
+}
+// adaptive resolution: if a 45-frame window runs slow, drop render scale one step and never step back up
+function adapt(dt) {
+  frames.push(dt * 1000);
+  if (frames.length < 45) return;
+  const m = [...frames].sort((a, b) => a - b)[22]; frames.length = 0;
+  if (m > 21 && level < LEVELS.length - 1) { level++; size(); }
+}
+let VP = null;
+function draw() {
+  VP = vpOf(cam);
+  if (!gl) return;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(U.uVP, false, VP); gl.uniform3f(U.uEye, cam.x, cam.y, cam.z);
+  gl.uniform1f(U.uHover, mode === 'plan' && hover ? ROOMS[hover].id : -1);
+  gl.uniform1f(U.uGrow, cam.grow); gl.uniform1f(U.uAlpha, 1);
+  gl.disable(gl.BLEND); gl.depthMask(true);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
+  gl.bindVertexArray(vaos.t.vao); gl.drawArrays(gl.TRIANGLES, 0, vaos.t.n);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  const g = Math.min(1, Math.max(0, (cam.grow - G0) / (1 - G0)));
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  gl.uniform1f(U.uAlpha, lerp(.9, .5, g));
+  gl.bindVertexArray(vaos.l.vao); gl.drawArrays(gl.LINES, 0, vaos.l.n);
+  const pa = Math.pow(1 - g, 3) * .75;
+  if (pa > .01) { gl.uniform1f(U.uGrow, 1); gl.uniform1f(U.uAlpha, pa); gl.bindVertexArray(vaos.p.vao); gl.drawArrays(gl.LINES, 0, vaos.p.n); }
+  gl.depthMask(true);
+}
+function size() {
+  W = innerWidth; H = innerHeight;
+  const r = Math.min(devicePixelRatio || 1, 1.5) * LEVELS[level];
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+}
+
+// ================= looking around =================
+function look(dt, now) {
+  let g = false;
+  if (glide) {   // short dolly to a hotspot's viewpoint
+    const s = glide.dur ? Math.min(1, (now - glide.t0) / glide.dur) : 1, u = ease(s);
+    cam.x = lerp(glide.a[0], glide.b[0], u); cam.z = lerp(glide.a[1], glide.b[1], u); g = true;
+    if (s >= 1) glide = null;
+  }
+  if (!dragging) {
+    ty += vY * dt; tp += vP * dt;
+    const k = Math.exp(-dt * 4.2); vY *= k; vP *= k;
+    if (Math.abs(vY) < 1e-3) vY = 0; if (Math.abs(vP) < 1e-3) vP = 0;
+  }
+  const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), ky = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0);
+  ty += kx * 1.4 * dt; tp += ky * 1.0 * dt;
+  tp = Math.max(-1.15, Math.min(1.0, tp));
+  const a = RM.matches ? 1 : 1 - Math.exp(-dt * 13);
+  cam.yaw += wrap(ty - cam.yaw) * a; cam.pitch += (tp - cam.pitch) * a;
+  return !!(g || dragging || vY || vP || kx || ky || Math.abs(wrap(ty - cam.yaw)) > 1e-4 || Math.abs(tp - cam.pitch) > 1e-4);
+}
+canvas.addEventListener('pointerdown', e => {
+  if (mode !== 'room') return;
+  canvas.setPointerCapture(e.pointerId);
+  dragging = {x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId}; vY = vP = 0;
+  document.body.classList.add('drag'); kick();
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging || e.pointerId !== dragging.id) return;
+  const now = performance.now(), dx = e.clientX - dragging.x, dy = e.clientY - dragging.y, k = cam.fov * D2R / H, ddt = Math.max(8, now - dragging.t) / 1000;
+  ty -= dx * k; tp += dy * k;
+  vY = lerp(vY, -dx * k / ddt, .5); vP = lerp(vP, dy * k / ddt, .5);
+  Object.assign(dragging, {x: e.clientX, y: e.clientY, t: now}); kick();
+});
+const endDrag = e => {
+  if (!dragging || e.pointerId !== dragging.id) return;
+  if (performance.now() - dragging.t > 90 || RM.matches) vY = vP = 0;
+  vY = Math.max(-5, Math.min(5, vY)); vP = Math.max(-3, Math.min(3, vP));
+  dragging = null; document.body.classList.remove('drag'); kick();
+};
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if ($('#sheet').classList.contains('open')) closeSheet(true); else if (mode !== 'plan') back(); return; }
+  if (mode !== 'room' || !e.key.startsWith('Arrow') || e.target.closest('#sheet,input,textarea,select,a,button:not(.hs)')) return;
+  e.preventDefault(); keys[e.key] = true; kick();
+});
+addEventListener('keyup', e => { delete keys[e.key]; });
+addEventListener('blur', () => { keys = {}; });
+
+// ================= hotspots, card, sheet =================
+const markers = $('#markers'), sheet = $('#sheet');
+for (const h of HOTS) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'hs' + (h.to ? ' door' : '');
+  b.innerHTML = `<i></i><b>${h.label}</b>`; b.dataset.room = h.room;
+  if (!h.to) { b.setAttribute('aria-expanded', 'false'); b.dataset.hs = h.id; }
+  b.addEventListener('click', () => h.to ? walkTo(h.to) : openSheet(h.id, b));
+  markers.append(b); h.el = b;
+}
+function placeMarkers() {
+  const show = mode === 'room';
+  for (const h of HOTS) {
+    const p = show && h.room === room && VP ? project(VP, h.p) : null;
+    if (p && p[0] > -200 && p[0] < W + 50 && p[1] > -40 && p[1] < H + 40) { h.el.style.transform = `translate(${p[0] - 14 | 0}px,${p[1] - 14 | 0}px)`; h.el.style.visibility = 'visible'; }
+    else h.el.style.visibility = 'hidden';
+  }
+}
+let opener = null;
+function openSheet(id, from) {
+  const h = HOTS.find(x => x.id === id);
+  opener = from || null;
+  sheet.querySelectorAll('article').forEach(a => a.hidden = a.dataset.hs !== id);
+  sheet.classList.add('open'); document.body.classList.add('sheet'); sheet.inert = false;
+  $$('[data-hs][aria-expanded]').forEach(b => b.setAttribute('aria-expanded', b.dataset.hs === id));
+  $$('.card [data-hs]').forEach(b => b.setAttribute('aria-expanded', b.dataset.hs === id));
+  // turn to face the object, leaving it in the part of the screen the sheet does not cover
+  const v = h.v || [cam.x, cam.z];
+  glide = Math.hypot(v[0] - cam.x, v[1] - cam.z) > .05 ? {a: [cam.x, cam.z], b: v, t0: performance.now(), dur: RM.matches ? 0 : 1300} : null;
+  const dx = h.p[0] - v[0], dy = h.p[1] - cam.y, dz = h.p[2] - v[1], ay = Math.atan2(dx, -dz), ap = Math.atan2(dy, Math.hypot(dx, dz));
+  const tV = Math.tan(cam.fov * D2R / 2), tH = tV * W / H, mob = W < 760;
+  const nx = mob ? 0 : ((W - Math.min(460, W)) / 2) / W * 2 - 1, ny = mob ? .42 : 0;
+  ty = cam.yaw + wrap(ay - Math.atan(nx * tH) - cam.yaw); tp = Math.max(-1.15, Math.min(1, ap - Math.atan(ny * tV))); vY = vP = 0;
+  kick();
+  sheet.querySelector(`article[data-hs="${id}"] h3`).focus({preventScroll: true});
+}
+function closeSheet(focus) {
+  if (!sheet.classList.contains('open')) return;
+  sheet.classList.remove('open'); document.body.classList.remove('sheet'); sheet.inert = true;
+  $$('[data-hs][aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (focus && opener && opener.isConnected && opener.offsetParent !== null) opener.focus({preventScroll: true});
+}
+sheet.inert = true;
+sheet.querySelectorAll('.close').forEach(b => b.addEventListener('click', () => closeSheet(true)));
+$$('.card [data-hs]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.hs, b)));
+$$('.card .walk').forEach(b => b.addEventListener('click', () => walkTo(b.dataset.to)));
+function showCard(k, focus) {
+  $$('.card').forEach(c => {
+    const on = c.dataset.room === k;
+    if (on) { c.hidden = false; void c.offsetWidth; c.classList.add('on'); }
+    else { c.classList.remove('on'); setTimeout(() => { if (!c.classList.contains('on')) c.hidden = true; }, 250); }
+  });
+  if (k && focus !== false) requestAnimationFrame(() => $('#h-' + k).focus({preventScroll: true}));
+}
+
+// ================= navigation =================
+const body = document.body;
+let hover = null, lastBtn = null, pushed = false;
+function setMode(m) { mode = m; for (const c of ['plan', 'down', 'up', 'walk', 'in']) body.classList.toggle(c, m === c || (c === 'in' && m === 'room')); if (m !== 'room') placeMarkers(); }
+function arrive(k, focus) {
+  room = k; setMode('room'); ty = cam.yaw; tp = cam.pitch; vY = vP = 0;
+  showCard(k, focus); placeMarkers(); kick();
+  document.title = $('#h-' + k).textContent + ' · Halden Studio';
+}
+function enter(k, btn) {
+  if (mode !== 'plan' || !ROOMS[k]) return;
+  lastBtn = btn || null; room = k; hover = null;
+  history.pushState({room: k}, '', '#' + k); pushed = true;
+  setMode('down'); fly(roomCam(k), 'down', () => arrive(k));
+}
+function back() {
+  if (mode === 'plan' || mode === 'up') return;
+  if (pushed) { pushed = false; history.back(); } else toPlan();
+}
+function toPlan() {
+  if (mode === 'plan' || mode === 'up') return;
+  const prev = room; wk = null; dragging = null; keys = {}; glide = null;
+  closeSheet(false); showCard(null); setMode('up');
+  fly(planCam(), 'up', () => {
+    setMode('plan'); room = null; layoutPlan(); document.title = 'Halden Studio: architecture and interiors';
+    (lastBtn || $(`.room-btn[data-room="${prev}"]`))?.focus({preventScroll: true});
+  });
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+addEventListener('popstate', () => { const k = location.hash.slice(1); pushed = false; if (ROOMS[k] && mode === 'plan') enter2(k); else if (!ROOMS[k]) toPlan(); });
+function enter2(k) { room = k; setMode('down'); fly(roomCam(k), 'down', () => arrive(k)); }
+$('#back').addEventListener('click', back);
+$('#home').addEventListener('click', e => { e.preventDefault(); back(); });
+
+// plan overlay: room buttons and annotations positioned over the drawing
+const notes = [[5.2, 6.95, 'HALL', 1], [1.5, 6.16, 'STAIR'], [3.7, 8.0, 'WC'], [4.0, .02, '7 200'], [11.6, .02, '8 000'], [16.06, 5.0, '9 200'], [15.0, 5.9, 'N']]
+  .map(([x, z, t, big]) => { const s = document.createElement('span'); s.className = 'note' + (big ? ' big' : ''); s.textContent = t; s.setAttribute('aria-hidden', 'true'); $('#planui').append(s); return {x, z, s}; });
+function layoutPlan() {
+  const M = vpOf(planCam());
+  for (const b of $$('.room-btn')) {
+    const r = ROOMS[b.dataset.room].rect, a = project(M, [r[0], 0, r[1]]), c = project(M, [r[2], 0, r[3]]);
+    Object.assign(b.style, {left: Math.min(a[0], c[0]) + 'px', top: Math.min(a[1], c[1]) + 'px', width: Math.abs(c[0] - a[0]) + 'px', height: Math.abs(c[1] - a[1]) + 'px'});
+  }
+  for (const n of notes) { const p = project(M, [n.x, 0, n.z]); n.s.style.transform = `translate(${p[0]}px,${p[1]}px) translate(-50%,-50%)`; }
+}
+$$('.room-btn').forEach(b => {
+  const k = b.dataset.room, on = () => { hover = k; kick(); }, off = () => { if (hover === k) { hover = null; kick(); } };
+  b.addEventListener('click', () => enter(k, b));
+  b.addEventListener('pointerenter', on); b.addEventListener('pointerleave', off); b.addEventListener('focus', on); b.addEventListener('blur', off);
+});
+$('#form').addEventListener('submit', e => { e.preventDefault(); $('#sent').textContent = 'Thank you. We reply within two working days.'; e.target.reset(); });
+
+let rt;
+addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => {
+  size();
+  if (mode === 'plan') cam = planCam();
+  else if (mode === 'room') cam.fov = roomFov();
+  layoutPlan(); kick();
+}, 60); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keys = {}; dragging = null; } });
+
+size(); layoutPlan();
+const initial = location.hash.slice(1);
+if (ROOMS[initial]) { cam = roomCam(initial); arrive(initial, false); }
+else setMode('plan');
+kick();
+window.__halden = {state: () => ({mode, room, level, cam: {...cam}})};
+})();
+</script>
+</body>
+</html>

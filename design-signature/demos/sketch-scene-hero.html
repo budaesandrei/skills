@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrapbook hero, in motion</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --page: #f3ede1;
+    --ink: #23201b;
+    --muted: #6c655a;
+    --pencil: #3a4a8c;
+    --tomato: #e0533a;
+    --mustard: #f2c14e;
+    --sky: #a9d2e8;
+    --mint: #b8dcc0;
+    --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --heavy: "Arial Black", "Helvetica Neue", Impact, system-ui, sans-serif;
+    --hand: "Segoe Print", "Bradley Hand", "Ink Free", "Marker Felt", "Comic Sans MS", cursive;
+    --paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .35 0 0 0 0 .3 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    background-color: var(--page);
+    background-image: var(--paper), radial-gradient(rgba(35,32,27,.13) 1px, transparent 1.3px);
+    background-size: 160px 160px, 22px 22px;
+  }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  .demo-note { font-size: 13px; color: var(--muted); padding: 10px 24px; border-bottom: 1px dashed rgba(35,32,27,.2); display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .demo-note strong { color: var(--ink); font-weight: 600; }
+  .pause { margin-left: auto; font: 13px var(--sans); color: var(--ink); background: #fffdf8; border: 1px solid rgba(35,32,27,.3); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .pause:hover { background: var(--mustard); }
+  .pause:focus-visible { outline: 2px dashed var(--pencil); outline-offset: 3px; }
+  .still .sticker { animation-play-state: paused; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; max-width: 1200px; margin: 0 auto; padding: 20px 28px; }
+  .logo { font: 22px var(--hand); color: var(--ink); text-decoration: none; transform: rotate(-3deg); display: inline-block; }
+  .links { display: flex; gap: 26px; font-size: 15px; }
+  .links a { color: var(--ink); text-decoration: none; padding: 2px 4px; }
+  .links a:hover { background: var(--mustard); }
+  a:focus-visible, .btn:focus-visible { outline: 2px dashed var(--pencil); outline-offset: 4px; }
+
+  /* torn paper: the clip-path is drawn by script, the shadow lives on the wrapper so the clip does not eat it */
+  .scrap { display: inline-block; filter: drop-shadow(0 1.5px 1px rgba(60,45,25,.22)) drop-shadow(0 6px 8px rgba(60,45,25,.10)); position: relative; }
+  .torn { display: block; background-image: var(--paper); }
+
+  .hero { position: relative; max-width: 1200px; margin: 0 auto; padding: 36px 28px 90px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: center; }
+  h1 { margin: 0; font-weight: 400; line-height: 1; position: relative; }
+  h1 .scrap { margin: 0 0 6px; }
+  .l1 .torn { background-color: #fffdf8; font: italic 400 clamp(34px, 4.4vw, 58px)/1 var(--serif); padding: 16px 26px 18px 22px; }
+  .l2 { margin-left: clamp(20px, 5vw, 70px) !important; }
+  .l2 .torn { background-color: var(--mustard); font: 900 clamp(40px, 6vw, 82px)/.95 var(--heavy); letter-spacing: -.03em; padding: 14px 26px 16px; text-transform: lowercase; }
+  .l3 .torn { background-color: var(--sky); font: 900 clamp(40px, 6vw, 82px)/.95 var(--heavy); letter-spacing: -.03em; padding: 14px 24px 18px; text-transform: lowercase; }
+  .l4 { display: block; font: clamp(26px, 3vw, 38px)/1.2 var(--hand); color: var(--pencil); margin: 10px 0 0 clamp(30px, 6vw, 110px); transform: rotate(-2deg); }
+  .l1 { transform: rotate(-2.2deg); } .l2 { transform: rotate(1.6deg); } .l3 { transform: rotate(-1deg); }
+
+  .tape {
+    position: absolute; width: 92px; height: 26px; opacity: .88; mix-blend-mode: multiply; z-index: 2;
+    clip-path: polygon(0 0, 4% 16%, 0 33%, 4% 50%, 0 67%, 4% 84%, 0 100%, 100% 100%, 96% 84%, 100% 67%, 96% 50%, 100% 33%, 96% 16%, 100% 0);
+  }
+  .tape.stripe { background: repeating-linear-gradient(-45deg, #f19c8a 0 7px, #f7c6bb 7px 14px); }
+  .tape.dots { background-color: #bfe0cb; background-image: radial-gradient(#fff 2px, transparent 2.5px); background-size: 10px 10px; }
+  .tape.plain { background: #f2d27a; }
+  .tape.grid { background-color: #b9cdf0; background-image: linear-gradient(rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.7) 1px, transparent 1px); background-size: 8px 8px; }
+
+  .doodle { position: absolute; pointer-events: none; overflow: visible; }
+  .doodle path { fill: none; stroke: var(--pencil); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .doodle.draw path { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); transition: stroke-dashoffset 1.1s cubic-bezier(.6,.1,.3,1) var(--delay, 0s); }
+  .doodle.draw.on path { stroke-dashoffset: 0; }
+
+  .intro { margin: 30px 0 0; max-width: 470px; font-size: 17px; line-height: 1.6; color: var(--muted); }
+  .intro b { color: var(--ink); font-weight: 600; background: linear-gradient(transparent 58%, rgba(242,193,78,.6) 58%); }
+  .ctas { margin-top: 26px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .btn { font: 600 16px var(--sans); text-decoration: none; color: var(--ink); cursor: pointer; display: inline-block; }
+  .btn-primary { background: var(--tomato); color: #fff; padding: 14px 22px; border-radius: 999px; box-shadow: 0 2px 0 #9c3221, 0 8px 14px -6px rgba(156,50,33,.5); transform: rotate(-1.5deg); transition: transform .2s; }
+  .btn-primary:hover { transform: rotate(0deg) translateY(-1px); }
+  .btn-ghost { font: 20px var(--hand); border-bottom: 2px solid var(--pencil); color: var(--pencil); padding-bottom: 2px; }
+
+  /* polaroid */
+  .photo-wrap { position: relative; justify-self: center; perspective: 900px; width: min(380px, 80vw); }
+  .polaroid {
+    position: relative; background: #fdfcf8; padding: 16px 16px 64px; transform: rotate(3deg);
+    box-shadow: 0 1px 1px rgba(0,0,0,.12), 0 14px 30px -10px rgba(60,40,20,.35); will-change: transform;
+  }
+  .polaroid svg.scene { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+  .polaroid .gloss { position: absolute; inset: 16px 16px 64px; pointer-events: none; overflow: hidden; }
+  .polaroid .gloss i { position: absolute; top: 0; bottom: 0; left: -75%; width: 250%; will-change: transform; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.22) 45%, transparent 60%); }
+  .polaroid figcaption { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font: 22px var(--hand); color: #2f3a6e; }
+  .photo-wrap .tape { top: -10px; left: 50%; margin-left: -46px; transform: rotate(-4deg); }
+  .me-note { position: absolute; left: -128px; bottom: 54px; font: 19px/1.15 var(--hand); color: var(--pencil); transform: rotate(-6deg); width: 120px; text-align: right; }
+
+  /* stickers */
+  .sticker { position: absolute; z-index: 3; animation: wobble var(--d, 3.4s) ease-in-out infinite alternate; animation-delay: var(--dl, 0s); transform-origin: 50% 60%; }
+  .sticker > * { transition: transform .25s cubic-bezier(.3,1.6,.5,1), filter .25s; filter: drop-shadow(0 1.5px 1px rgba(0,0,0,.2)); }
+  .sticker:hover > * { transform: scale(1.08) rotate(-4deg); filter: drop-shadow(0 6px 6px rgba(0,0,0,.18)); }
+  @keyframes wobble { from { transform: rotate(calc(var(--r, 0deg) - 3deg)); } to { transform: rotate(calc(var(--r, 0deg) + 3deg)); } }
+  .paused .sticker { animation-play-state: paused; }
+  .badge { width: 112px; height: 112px; border-radius: 50%; background: var(--tomato); color: #fff; border: 4px solid #fff; display: grid; place-items: center; text-align: center; font: 800 13px/1.15 var(--sans); text-transform: uppercase; letter-spacing: .05em; }
+  .badge b { display: block; font: 26px/1 var(--hand); text-transform: none; letter-spacing: 0; margin-top: 2px; }
+
+  /* second spread */
+  .spread { position: relative; max-width: 1200px; margin: 0 auto; padding: 30px 28px 120px; }
+  .spread h2 { font: 40px var(--hand); font-weight: 400; margin: 0 0 40px; color: var(--ink); transform: rotate(-1.5deg); display: inline-block; position: relative; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px 36px; }
+  .card { position: relative; }
+  .card .torn { background-color: #fffdf8; padding: 14px 14px 22px; }
+  .card .art { aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; }
+  .card h3 { margin: 14px 4px 4px; font: italic 22px var(--serif); }
+  .card p { margin: 0 4px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .card:nth-child(1) { transform: rotate(-2deg); } .card:nth-child(2) { transform: rotate(1.5deg) translateY(18px); } .card:nth-child(3) { transform: rotate(-.8deg); }
+  .card .tape { top: -12px; left: 18px; transform: rotate(-8deg); }
+  .card:nth-child(2) .tape { left: auto; right: 16px; transform: rotate(7deg); }
+  .parallax { will-change: transform; }
+
+  footer { text-align: center; padding: 0 0 60px; font: 18px var(--hand); color: var(--muted); }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; gap: 70px; padding-top: 16px; }
+    .links { display: none; }
+    .cards { grid-template-columns: 1fr; max-width: 420px; }
+    .me-note { left: auto; right: -6px; bottom: -58px; transform: rotate(-4deg); width: auto; }
+    .doodle.arrow-me { display: none; }
+    .sticker.corner { right: -14px !important; top: -46px !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sticker { animation: none; transform: rotate(var(--r, 0deg)); }
+    .doodle.draw path { transition: none; stroke-dashoffset: 0; }
+    .btn-primary { transition: none; }
+    .pause { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="demo-note"><strong>Scrapbook hero</strong><span>Watch the photo for a while: the birds come home to the sunset and the sea keeps moving. Move the pointer over it; scroll down the page.</span><button class="pause" id="pause" type="button" aria-pressed="false">Pause motion</button></div>
+
+<nav>
+  <a class="logo" href="#">noor haddad ✶</a>
+  <div class="links"><a href="#work">Work</a><a href="#">Sketchbook</a><a href="#">About</a><a href="#">Shop</a></div>
+</nav>
+
+<header class="hero" id="hero">
+  <div>
+    <h1>
+      <span class="sr-only">Hi, I'm Noor. I draw interfaces and tiny worlds.</span>
+      <span aria-hidden="true">
+        <span class="scrap l1"><span class="torn">Hi, I'm Noor.</span></span><br>
+        <span class="scrap l2"><span class="tape stripe" style="top:-10px;right:-22px;transform:rotate(18deg)"></span><span class="torn">I draw</span></span><br>
+        <span class="scrap l3"><span class="torn">interfaces</span></span>
+        <span class="l4">&amp; tiny worlds.</span>
+      </span>
+    </h1>
+    <p class="intro"><b>Illustrator and product designer</b> in Glasgow. I make onboarding that people screenshot, icon sets with opinions and the occasional picture book.</p>
+    <div class="ctas">
+      <a class="btn btn-primary" href="#work">See my pages</a>
+      <a class="btn btn-ghost" href="mailto:hi@noorhaddad.example">say hello →</a>
+    </div>
+  </div>
+
+  <div class="photo-wrap" id="photoWrap">
+    <figure class="polaroid" id="polaroid" style="margin:0">
+      <svg class="scene" viewBox="0 0 300 300" role="img" aria-label="A drawn photo: a small figure on a cliff above the sea at sunset">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b38a"/><stop offset=".55" stop-color="#f9d9a6"/><stop offset="1" stop-color="#fbe7c4"/></linearGradient>
+          <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f8fb3"/><stop offset="1" stop-color="#2e5577"/></linearGradient>
+        </defs>
+        <rect width="300" height="300" fill="url(#sky)"/>
+        <circle cx="196" cy="150" r="34" fill="#fff3d6"/>
+        <path id="cloud" d="M0 12c4-7 14-9 22-5 5-7 18-8 25-1 7-3 16 0 18 6z" fill="#fde9cf" stroke="#c98d6e" stroke-opacity=".45" stroke-width="1.2" stroke-linejoin="round" transform="translate(206 92)"/>
+        <path id="birdsStatic" d="M40 70q12-8 24 0M64 70q12-8 24 0M150 52q9-6 18 0M168 52q9-6 18 0" fill="none" stroke="#7a5446" stroke-width="2" stroke-linecap="round"/>
+        <g id="birds" fill="none" stroke="#7a5446" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></g>
+        <rect y="168" width="300" height="132" fill="url(#sea)"/>
+        <g id="shimmer" stroke="#fff3d6" stroke-width="2" stroke-linecap="round"><path d="M181 172h30" stroke-opacity=".7"/><path d="M186 178h20" stroke-opacity=".5"/><path d="M190 184h12" stroke-opacity=".4"/></g>
+        <path id="wavesStatic" d="M150 178h90M176 190h50M120 204h40M200 214h70M30 236h60M140 250h80" stroke="#fff3d6" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+        <g id="waves" stroke="#fff3d6" stroke-width="2" stroke-linecap="round"></g>
+        <path d="M0 196C40 180 70 168 104 172c22 3 30 16 48 40 18 26 14 58 14 88H0z" fill="#3e4a3a"/>
+        <path d="M0 214c30-10 60-12 92-4 20 5 34 30 38 90H0z" fill="#2f3a2d"/>
+        <rect x="30" y="158" width="26" height="22" fill="#f3ede1"/><path d="M27 160l16-14 16 14z" fill="#c4553f"/><rect x="40" y="168" width="6" height="12" fill="#3a3530"/>
+        <g transform="translate(118 160)"><circle cx="0" cy="-14" r="4" fill="#23201b"/><path d="M0-10v13M0 3l-4 9M0 3l4 9M0-6l6-5" stroke="#23201b" stroke-width="2.4" stroke-linecap="round"/></g>
+      </svg>
+      <div class="gloss" aria-hidden="true"><i></i></div>
+      <figcaption>lisbon, june '25</figcaption>
+    </figure>
+    <span class="tape dots" aria-hidden="true"></span>
+    <span class="me-note" aria-hidden="true">that's me<br>(the tiny one)</span>
+    <svg class="doodle draw arrow-me" style="left:-78px;bottom:96px;width:240px;height:170px" viewBox="0 0 240 170" aria-hidden="true">
+      <path d="M8 152c34-8 70-30 104-62s70-52 108-52" style="--len:260"/>
+      <path d="M204 26l18 12-15 16" style="--len:40;--delay:.9s"/>
+    </svg>
+    <div class="sticker corner" style="top:-38px;right:-44px;--r:12deg;--d:3.1s"><div class="badge" role="img" aria-label="Sticker: booking spring 2027">booking<b>spring '27</b></div></div>
+    <div class="sticker" style="bottom:60px;right:-38px;--r:-10deg;--d:2.7s;--dl:-1s">
+      <svg width="78" height="78" viewBox="0 0 78 78" aria-hidden="true"><path d="M39 4l9 22 24 2-18 15 6 24-21-13-21 13 6-24L6 28l24-2z" fill="#f2c14e" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+
+  <svg class="doodle draw" style="left:28px;top:6px;width:120px;height:40px" viewBox="0 0 120 40" aria-hidden="true">
+    <path d="M6 30c8-14 18-22 26-10s14 10 22-4 18-14 24 0 14 10 34-6" style="--len:150;--delay:.2s"/>
+  </svg>
+  <div class="sticker" style="left:46%;top:72%;--r:-14deg;--d:3.8s;--dl:-2s">
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#b8dcc0" stroke="#fff" stroke-width="5"/><path d="M32 46V24M32 30c-8 0-12-6-12-12 8 0 12 6 12 12zM32 26c6 0 10-5 10-10-6 0-10 5-10 10z" fill="#3e7a52" stroke="#3e7a52" stroke-width="2" stroke-linejoin="round"/></svg>
+  </div>
+</header>
+
+<section class="spread" id="work" aria-labelledby="work-h">
+  <h2 id="work-h">recent pages
+    <svg class="doodle draw" style="left:-6px;right:-10px;bottom:-14px;width:calc(100% + 16px);height:20px" viewBox="0 0 260 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12c60-8 140-10 250-4" style="--len:260"/></svg>
+  </h2>
+  <div class="cards">
+    <article class="card parallax" data-depth=".04">
+      <span class="tape grid" aria-hidden="true"></span>
+      <span class="scrap" style="display:block"><span class="torn">
+        <div class="art" style="background:#f7d9c8"><svg width="60%" viewBox="0 0 120 90" aria-hidden="true"><rect x="30" y="6" width="60" height="78" rx="10" fill="#fff" stroke="#23201b" stroke-width="2.5"/><circle cx="60" cy="34" r="12" fill="#e0533a"/><rect x="42" y="54" width="36" height="6" rx="3" fill="#23201b"/><rect x="48" y="66" width="24" height="5" rx="2.5" fill="#c9bfb0"/></svg></div>
+        <h3>Pebble Bank onboarding</h3>
+        <p>Six screens, one tomato, a 31% jump in finished sign-ups.</p>
+      </span></span>
+    </article>
+    <article class="card parallax" data-depth="-.03">
+      <span class="tape stripe" aria-hidden="true"></span>
+      <span class="scrap" style="display:block"><span class="torn">
+        <div class="art" style="background:#d8e8f2"><svg width="70%" viewBox="0 0 140 90" aria-hidden="true"><g fill="none" stroke="#23201b" stroke-width="2.5" stroke-linejoin="round"><rect x="10" y="20" width="26" height="26" rx="6"/><circle cx="70" cy="33" r="13"/><path d="M104 46l13-26 13 26z"/><path d="M10 74h26M57 74h26M104 74h26"/></g></svg></div>
+        <h3>Moor icon set</h3>
+        <p>240 icons drawn on a 24 px grid for a hiking app.</p>
+      </span></span>
+    </article>
+    <article class="card parallax" data-depth=".05">
+      <span class="tape plain" aria-hidden="true"></span>
+      <span class="scrap" style="display:block"><span class="torn">
+        <div class="art" style="background:#dcecd9"><svg width="62%" viewBox="0 0 120 90" aria-hidden="true"><path d="M20 78V30l40-20 40 20v48z" fill="#fff" stroke="#23201b" stroke-width="2.5" stroke-linejoin="round"/><circle cx="60" cy="44" r="10" fill="#f2c14e"/><path d="M48 78V60h24v18" fill="none" stroke="#23201b" stroke-width="2.5"/></svg></div>
+        <h3>The Lighthouse Mouse</h3>
+        <p>A picture book for small sailors, out with Gull Press.</p>
+      </span></span>
+    </article>
+  </div>
+  <svg class="doodle draw" style="right:60px;top:20px;width:170px;height:70px" viewBox="0 0 170 70" aria-hidden="true">
+    <path d="M10 18c30 34 90 44 140 20" style="--len:170"/><path d="M136 24l16 13-19 7" style="--len:40;--delay:.9s"/>
+  </svg>
+  <span class="doodle" style="right:20px;top:-8px;font:18px var(--hand);color:var(--pencil);transform:rotate(4deg)" aria-hidden="true">more in the sketchbook</span>
+</section>
+<footer>made with scissors, tape &amp; too much coffee ✂</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // torn edges: a jagged polygon per scrap, from a fixed seed so it does not change on reload
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  function tear(el) {
+    const w = el.offsetWidth, h = el.offsetHeight, pts = [];
+    const edge = (x0, y0, x1, y1, amp, step) => {
+      const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / step));
+      const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+      for (let i = 0; i < n; i++) {
+        const t = i / n, j = (rnd() - .35) * amp;
+        pts.push(`${(x0 + (x1 - x0) * t + nx * j).toFixed(1)}px ${(y0 + (y1 - y0) * t + ny * j).toFixed(1)}px`);
+      }
+    };
+    edge(0, 2, w, 1, 4.5, 7); edge(w, 0, w - 1, h, 1.5, 14); edge(w, h - 2, 0, h - 1, 4.5, 7); edge(0, h, 1, 0, 1.5, 14);
+    el.style.clipPath = `polygon(${pts.join(',')})`;
+  }
+  const torn = [...document.querySelectorAll('.torn')];
+  const ro = new ResizeObserver(es => { seed = 11; for (const e of es) tear(e.target); });
+  torn.forEach(t => ro.observe(t));
+
+  // doodles draw on when they come into view
+  const doodles = document.querySelectorAll('.doodle.draw');
+  const dio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); dio.unobserve(e.target); } }), { threshold: .4 });
+  doodles.forEach(d => dio.observe(d));
+
+  // stickers only wobble while the hero is on screen
+  const hero = document.getElementById('hero');
+  new IntersectionObserver(([e]) => hero.classList.toggle('paused', !e.isIntersecting)).observe(hero);
+
+  if (reduce) return;
+
+  // polaroid: tilts toward the pointer on a spring, and only animates while it is settling
+  const wrap = document.getElementById('photoWrap'), pol = document.getElementById('polaroid'), gloss = pol.querySelector('.gloss i');
+  const s = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
+  let raf = 0;
+  function tick() {
+    raf = 0;
+    const k = .09, d = .78;
+    s.vx = (s.vx + (s.tx - s.x) * k) * d; s.vy = (s.vy + (s.ty - s.y) * k) * d;
+    s.x += s.vx; s.y += s.vy;
+    pol.style.transform = `rotate(3deg) rotateX(${(-s.y * 14).toFixed(2)}deg) rotateY(${(s.x * 16).toFixed(2)}deg) translateZ(${(Math.hypot(s.x, s.y) * 18).toFixed(1)}px)`;
+    gloss.style.transform = `translateX(${(s.x * 18).toFixed(2)}%)`;   // a transform, not background-position: no repaint of the photo
+    if (Math.abs(s.tx - s.x) + Math.abs(s.ty - s.y) + Math.abs(s.vx) + Math.abs(s.vy) > .002) raf = requestAnimationFrame(tick);
+  }
+  // measure once per layout, not per move: reading layout in pointermove forced a reflow every event while scrolling
+  let box = null;
+  const measure = () => { const r = wrap.getBoundingClientRect(); box = { cx: r.left + scrollX + r.width / 2, cy: r.top + scrollY + r.height / 2, w: r.width, h: r.height }; };
+  new ResizeObserver(measure).observe(document.body);
+  addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    if (!box) measure();
+    const dx = (e.clientX + scrollX - box.cx) / (box.w * 1.6), dy = (e.clientY + scrollY - box.cy) / (box.h * 1.6);
+    const fall = Math.max(0, 1 - Math.hypot(dx, dy) / 1.6);  // it only notices you when you are near
+    s.tx = Math.max(-1, Math.min(1, dx)) * fall; s.ty = Math.max(-1, Math.min(1, dy)) * fall;
+    if (!raf) raf = requestAnimationFrame(tick);
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { s.tx = s.ty = 0; if (!raf) raf = requestAnimationFrame(tick); });
+
+  // the cards drift at slightly different rates as you scroll, like loose pages
+  const cards = [...document.querySelectorAll('.parallax')];
+  const base = cards.map(c => getComputedStyle(c).transform);
+  let sraf = 0, mids = null;
+  // card centres are cached in page coordinates, so scrolling only writes transforms and never reads layout
+  const place = () => { mids = cards.map(c => { const r = c.getBoundingClientRect(); return r.top + scrollY - (+c.dataset.off || 0) + r.height / 2; }); };
+  new ResizeObserver(() => { place(); drift(); }).observe(document.body);
+  function drift() {
+    sraf = 0;
+    if (!mids) place();
+    const mid = scrollY + innerHeight / 2;
+    cards.forEach((c, i) => {
+      const off = (mids[i] - mid) * +c.dataset.depth;
+      c.dataset.off = off;
+      c.style.transform = `${base[i] === 'none' ? '' : base[i]} translateY(${off.toFixed(1)}px)`;
+    });
+  }
+  addEventListener('scroll', () => { if (!sraf) sraf = requestAnimationFrame(drift); }, { passive: true });
+  drift();
+
+  // ---- the living photo: birds fly home into the sun, the sea drifts, the sun glints ----
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = pol.querySelector('svg.scene');
+  const mk = (parent, attrs) => { const el = parent.appendChild(document.createElementNS(NS, 'path')); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+  const R = (a, b) => a + Math.random() * (b - a);
+  svg.getElementById('birdsStatic').style.display = 'none';
+  svg.getElementById('wavesStatic').style.display = 'none';
+
+  // waves: each line slides right at its own pace (nearer is faster) and wraps while hidden past the edge
+  const wavesG = svg.getElementById('waves');
+  const waves = [[150,178,90],[176,190,50],[120,204,40],[200,214,70],[30,236,60],[140,250,80],[60,266,46],[230,278,56],[110,290,64]]
+    .map(([x, y, len], i) => ({ x, y, len, v: 2.2 + (y - 170) * 0.07, ph: i * 1.7, el: mk(wavesG, { d: `M0 0h${len}` }) }));
+
+  const shimmer = [...svg.getElementById('shimmer').children];
+  const cloud = svg.getElementById('cloud');
+
+  // birds: a pair follows one curve into the sun, the second a beat behind; every loop is a little different
+  const birdsG = svg.getElementById('birds');
+  const birds = [{ h: 24, el: mk(birdsG, {}) }, { h: 18, el: mk(birdsG, {}) }];
+  let flight;
+  function newFlight(t) {
+    const y0 = R(48, 88);
+    flight = { t0: t + R(1.5, 4), dur: R(10.5, 13.5), p0: [-50, y0], c: [R(70, 120), R(22, 52)], p2: [194, 147],
+      lag: R(0.45, 0.85), off: [R(-26, -14), R(10, 20)], hz: [R(2.4, 2.9), R(2.9, 3.4)], gl: R(0, 6) };
+  }
+  newFlight(-3.5);  // the first pair shows up soon after load
+
+  function drawBird(b, i, t) {
+    const f = flight, tt = t - f.t0 - (i ? f.lag : 0);
+    const p = tt / f.dur;
+    if (p <= 0 || p >= 1) { b.el.setAttribute('opacity', '0'); return; }
+    const u = 1 - Math.pow(1 - p, 1.6);  // they slow down as they recede
+    const q = 1 - u;
+    let x = q * q * f.p0[0] + 2 * q * u * f.c[0] + u * u * f.p2[0];
+    let y = q * q * f.p0[1] + 2 * q * u * f.c[1] + u * u * f.p2[1];
+    const sc = 1.35 - 1.2 * u;  // close and large as they come in, a speck at the sun
+    if (i) { x += f.off[0] * sc; y += f.off[1] * sc; }
+    const op = 1 - Math.min(1, Math.max(0, (u - 0.62) / 0.33));
+    // wingbeat with the odd glide: amplitude eases down for a moment now and then
+    const amp = 0.25 + 0.75 * Math.min(1, Math.max(0, 0.6 + Math.sin(t * 0.7 + f.gl + i * 1.3) * 1.2));
+    const w = Math.sin(t * Math.PI * 2 * f.hz[i] + i * 2) * amp, h = b.h;
+    const ty = -0.42 * h * w, cy = ty / 2 - 0.34 * h;
+    b.el.setAttribute('d', `M${-h} ${ty.toFixed(2)}Q${-h / 2} ${cy.toFixed(2)} 0 0Q${h / 2} ${cy.toFixed(2)} ${h} ${ty.toFixed(2)}`);
+    b.el.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${sc.toFixed(3)})`);
+    b.el.setAttribute('opacity', op.toFixed(3));
+  }
+
+  let clock = 0, lite = false, slow = 0;
+  function scene(t) {
+    for (const w of waves) {
+      const span = 300 + w.len + 20;
+      const x = (w.x + w.len + 10 + w.v * t) % span - w.len - 10;  // equals w.x at t = 0
+      w.el.setAttribute('transform', `translate(${x.toFixed(2)} ${(w.y + Math.sin(t * 0.8 + w.ph) * 0.7).toFixed(2)})`);
+      w.el.setAttribute('stroke-opacity', (0.5 + 0.12 * Math.sin(t * 0.6 + w.ph)).toFixed(3));
+    }
+    if (!lite) {
+      shimmer.forEach((s, i) => {
+        const k = 0.5 + 0.5 * Math.sin(t * (1.3 + i * 0.4) + i * 2.1);
+        s.setAttribute('opacity', (0.35 + 0.65 * k).toFixed(3));
+        s.setAttribute('transform', `translate(${(196 * (1 - (0.8 + 0.3 * k))).toFixed(2)} 0) scale(${(0.8 + 0.3 * k).toFixed(3)} 1)`);
+      });
+      const cx = (276 + t * 1.6) % 380 - 70;  // one slow cloud, wrapping while off the photo
+      cloud.setAttribute('transform', `translate(${cx.toFixed(2)} 92)`);
+    }
+    if (t > flight.t0 + flight.dur + 1.2) newFlight(t);
+    birds.forEach((b, i) => drawBird(b, i, t));
+  }
+
+  // runs only while the photo is on screen, the tab is visible and motion is not paused
+  let onScreen = false, paused = false, sraf2 = 0, prev = 0;
+  function loop(now) {
+    sraf2 = 0;
+    const dt = prev ? now - prev : 16.7;
+    prev = now;
+    clock += Math.min(dt, 50) / 1000;
+    // adaptive, one way: if frames keep running long, drop the glints and the cloud
+    if (!lite && dt > 24) { if (++slow > 20) lite = true; } else slow = Math.max(0, slow - 1);
+    scene(clock);
+    run();
+  }
+  function run() {
+    if (onScreen && !paused && !document.hidden) { if (!sraf2) sraf2 = requestAnimationFrame(loop); }
+    else { if (sraf2) cancelAnimationFrame(sraf2); sraf2 = 0; prev = 0; }
+  }
+  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; run(); }).observe(pol);
+  document.addEventListener('visibilitychange', run);
+  const pauseBtn = document.getElementById('pause');
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.setAttribute('aria-pressed', String(paused));
+    pauseBtn.textContent = paused ? 'Play motion' : 'Pause motion';
+    document.body.classList.toggle('still', paused);
+    run();
+  });
+  scene(0);
+})();
+</script>
+</body>
+</html>
